@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupPositionProvider
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.onEach
 import kotlinx.serialization.json.*
 import space.kscience.maps.compose.MapCanvasState
 import space.kscience.maps.compose.MapView
@@ -47,14 +48,19 @@ fun PrototypeApp(onDiagnostics: (String) -> Unit = {}) {
     val model = remember { FleetModel() }
     val scope = rememberCoroutineScope()
     val presentation = remember { FleetPresentation("fleet", model, scope) }
+    val link = remember { FleetSelectionLink("fleet", model) }
+    val selection by link.selection.collectAsState()
+    val selectedVehicleId = selection?.takeIf { it.kind == EntityKind.VEHICLE }?.id
     var running by remember { mutableStateOf(false) }
     var openA by remember { mutableStateOf(true) }
     var openB by remember { mutableStateOf(true) }
+    var showList by remember { mutableStateOf(false) }
     var generationA by remember { mutableIntStateOf(0) }
     var generationB by remember { mutableIntStateOf(0) }
     val a = remember(generationA) { FleetView() }
-    val b = remember(generationB) { FleetView(ViewAppearance(alternate = true)) }
-    val snapshot by model.snapshots.collectAsState()
+    val b = remember(generationB, showList) { if (showList) null else FleetView(ViewAppearance(alternate = true)) }
+    val snapshots = remember(model, link) { model.snapshots.onEach(link::reconcile) }
+    val snapshot by snapshots.collectAsState(model.snapshot)
     val bindings by presentation.viewBindings.collectAsState()
     val collectors by presentation.sourceCollectors.collectAsState()
     val rects = remember { mutableStateMapOf<String, JsonObject>() }
@@ -71,10 +77,10 @@ fun PrototypeApp(onDiagnostics: (String) -> Unit = {}) {
             model.advance()
         }
     }
-    LaunchedEffect(a, openA) { if (openA) presentation.renderInto(a) }
-    LaunchedEffect(b, openB) { if (openB) presentation.renderInto(b) }
+    LaunchedEffect(a, openA) { if (openA) presentation.renderInto(a, link.selection) }
+    LaunchedEffect(b, openB) { if (openB && b != null) presentation.renderInto(b) }
     DisposableEffect(a) { onDispose { a.close() } }
-    DisposableEffect(b) { onDispose { b.close() } }
+    DisposableEffect(b) { onDispose { b?.close() } }
     DisposableEffect(presentation) { onDispose { presentation.close() } }
     val diagnostics = buildJsonObject {
         put("revision", snapshot.revision)
@@ -85,6 +91,8 @@ fun PrototypeApp(onDiagnostics: (String) -> Unit = {}) {
         put("convertedRoutePoints", presentation.projection.convertedRoutePoints)
         put("openA", openA)
         put("openB", openB)
+        put("showList", showList)
+        put("listSelection", selectedVehicleId?.let(::JsonPrimitive) ?: JsonNull)
         put("rects", JsonObject(rects.toMap()))
         put("panes", JsonObject(panes.toMap()))
     }.toString()
@@ -101,7 +109,7 @@ fun PrototypeApp(onDiagnostics: (String) -> Unit = {}) {
                 Tool(Icons.Default.SkipNext, "Step", Modifier.record("step")) { model.advance() }
                 Tool(Icons.Default.SwapVert, "Reorder", Modifier.record("reorder")) { model.reorder() }
                 Tool(Icons.Default.DeleteOutline, "Delete", Modifier.record("delete")) {
-                    val id = a.selectedVehicle()?.id ?: b.selectedVehicle()?.id ?: model.snapshot.vehicles.firstOrNull()?.id
+                    val id = selectedVehicleId ?: b?.selectedVehicle()?.id ?: model.snapshot.vehicles.firstOrNull()?.id
                     if (id != null) model.removeVehicle(id)
                 }
                 Tool(Icons.Default.RestartAlt, "Reset model", Modifier.record("reset")) { model.reset() }
@@ -109,7 +117,13 @@ fun PrototypeApp(onDiagnostics: (String) -> Unit = {}) {
                     Text(if (openA) "A: on" else "A: off")
                 }
                 TextButton(onClick = { if (!openB) generationB++; openB = !openB }, modifier = Modifier.record("openB")) {
-                    Text(if (openB) "B: on" else "B: off")
+                    val name = if (showList) "List" else "B"
+                    Text(if (openB) "$name: on" else "$name: off")
+                }
+                Tool(if (showList) Icons.Default.Map else Icons.Default.List,
+                    if (showList) "Show map B" else "Show vehicle list", Modifier.record("switchB")) {
+                    showList = !showList
+                    openB = true
                 }
                 Text("rev ${snapshot.revision} / ${snapshot.vehicles.size}", Modifier.align(Alignment.CenterVertically).padding(8.dp))
             }
@@ -120,8 +134,14 @@ fun PrototypeApp(onDiagnostics: (String) -> Unit = {}) {
                     modifier = Modifier.fillMaxSize(),
                     content = {
                         val initialZoom = if (horizontal) 10.3f else 9.5f
-                        PaneSlot("A", openA, a, presentation, initialZoom, { openA = false }, { generationA++; openA = true }, rects, panes)
-                        PaneSlot("B", openB, b, presentation, initialZoom, { openB = false }, { generationB++; openB = true }, rects, panes)
+                        PaneSlot("A", openA, a, presentation, initialZoom, { openA = false }, { generationA++; openA = true }, rects, panes, link::pick)
+                        if (b != null) {
+                            PaneSlot("B", openB, b, presentation, initialZoom, { openB = false }, { generationB++; openB = true }, rects, panes)
+                        } else if (openB) {
+                            VehicleListPane(snapshot, selectedVehicleId, link::pickVehicle, Modifier.fillMaxSize().record("list"))
+                        } else {
+                            ClosedPane("list", Modifier.record("reopenList")) { openB = true }
+                        }
                     },
                 ) { measurables, constraints ->
                     val width = constraints.maxWidth
@@ -140,7 +160,7 @@ fun PrototypeApp(onDiagnostics: (String) -> Unit = {}) {
                 }
             }
             Divider()
-            Text("bindings $bindings / source collectors $collectors / route points ${presentation.projection.convertedRoutePoints}",
+            Text("map bindings $bindings / active projections $collectors / route points ${presentation.projection.convertedRoutePoints}",
                 Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.caption)
         }
     }
@@ -157,6 +177,7 @@ private fun PaneSlot(
     onOpen: () -> Unit,
     rects: MutableMap<String, JsonObject>,
     panes: MutableMap<String, JsonObject>,
+    onPick: ((DomainRef?) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     fun Modifier.record(name: String): Modifier = onGloballyPositioned {
@@ -164,18 +185,22 @@ private fun PaneSlot(
         if (rects[name] != json) rects[name] = json
     }
     if (!open) {
-        Box(Modifier.fillMaxSize().background(Color(0xFFF2F4F5)), contentAlignment = Alignment.Center) {
-            TextButton(onClick = onOpen, modifier = Modifier.record("reopen$id")) { Text("Open $id") }
-        }
+        ClosedPane(id, Modifier.record("reopen$id"), onOpen)
         return
     }
     val revision by view.revision.collectAsState()
     val selection by view.selection.collectAsState()
     val appearance by view.appearance.collectAsState()
+    val currentPick by rememberUpdatedState(onPick)
     val mapState = MapCanvasState.remember(
         config = ViewConfig(
             zoomOnDoubleClick = false,
-            onClick = MouseListener { event, point -> if (event.buttons.isPrimaryPressed) view.selectAt(point) },
+            onClick = MouseListener { event, point ->
+                if (event.buttons.isPrimaryPressed) {
+                    val pick = currentPick
+                    if (pick == null) view.selectAt(point) else pick(view.hitTest(point))
+                }
+            },
         ),
         initialViewPoint = WebMercatorSpace.ViewPoint(Gmc.ofDegrees(55.80, 37.625), initialZoom),
     )
@@ -201,6 +226,7 @@ private fun PaneSlot(
         }
     }
     SideEffect { if (panes[id] != paneDiagnostics) panes[id] = paneDiagnostics }
+    DisposableEffect(id) { onDispose { panes.remove(id) } }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(id, style = MaterialTheme.typography.h6)
@@ -209,6 +235,7 @@ private fun PaneSlot(
                 view.setAppearance(appearance.copy(alternate = !appearance.alternate))
             }
             Tool(if (appearance.routesVisible) Icons.Default.Route else Icons.Default.VisibilityOff, "Routes $id", Modifier.record("routes$id")) {
+                if (appearance.routesVisible && selection?.kind == EntityKind.ROUTE) currentPick?.invoke(null)
                 view.setAppearance(appearance.copy(routesVisible = !appearance.routesVisible))
             }
             Tool(Icons.Default.CenterFocusStrong, "Reset view $id", Modifier.record("reset$id")) {
@@ -238,6 +265,13 @@ private fun PaneSlot(
         }
         Text(selection?.let { "${it.sourceId} / ${it.id}" } ?: "-",
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.caption)
+    }
+}
+
+@Composable
+private fun ClosedPane(id: String, buttonModifier: Modifier, onOpen: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color(0xFFF2F4F5)), contentAlignment = Alignment.Center) {
+        TextButton(onClick = onOpen, modifier = buttonModifier) { Text("Open $id") }
     }
 }
 

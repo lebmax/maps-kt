@@ -10,6 +10,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
@@ -129,10 +131,10 @@ internal class FleetView(initialAppearance: ViewAppearance = ViewAppearance()) :
         val feature: Feature<Gmc>,
     )
 
-    fun apply(value: PreparedFleet) {
+    fun apply(value: PreparedFleet, selected: DomainRef? = _selection.value) {
         check(!closed) { "View is closed" }
         prepared = value
-        if (!contains(_selection.value)) _selection.value = null
+        _selection.value = selected?.takeIf(::contains)
         render()
         _revision.value = value.revision
     }
@@ -240,12 +242,16 @@ internal class FleetPresentation(sourceId: String, model: FleetModel, parentScop
         .map { projection.prepare(it) }
         .stateIn(scope, SharingStarted.WhileSubscribed(), projection.prepare(model.snapshot))
 
-    suspend fun renderInto(view: FleetView): Unit = coroutineScope {
+    suspend fun renderInto(view: FleetView, selection: StateFlow<DomainRef?>? = null): Unit = coroutineScope {
         val bindingScope = this
         val cancellation = job.invokeOnCompletion { bindingScope.cancel() }
         _viewBindings.value++
         try {
-            prepared.collect { view.apply(it) }
+            if (selection == null) {
+                prepared.collect { view.apply(it) }
+            } else {
+                prepared.combine(selection) { data, ref -> view.apply(data, ref) }.collect()
+            }
         } finally {
             cancellation.dispose()
             _viewBindings.value--

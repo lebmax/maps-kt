@@ -67,6 +67,21 @@
         "conclusion": "Fewer route conversions and lower position-update allocations observed. p95 results are mixed; no general speedup established.",
         "limits": "One process on a noisy workstation, 128 warmups and 256 samples per variant; GC heap delta is not retained-object accounting"
     },
+    "map_list_followup": {
+        "date": "2026-12-06",
+        "baseline_commit": "1d4be63",
+        "model": "The keyed LazyColumn reads snapshot.vehicles directly; it neither creates a FeatureStore nor consumes normalized map geometry.",
+        "selection": "A screen-owned source/kind/ID links rows and map A in both directions. Map B has its own selection. Routes have no matching vehicle row. Selection does not command a camera change.",
+        "reproduce": "Switch map B to the vehicle list using the list icon. Select a row, then a marker. Close A, pick another row, step the model and reopen A. Reorder, then delete the selected vehicle.",
+        "tests": "17 common scenarios passed on JVM and Wasm browser (6 model, 8 adapter, 3 selection link); core/features/compose apiCheck passed.",
+        "browser_observations": [
+            "Row and marker clicks selected the same source-scoped vehicle; returning to two maps left B unselected.",
+            "Reorder kept the ID; deletion cleared both highlights. With only the list visible there were zero map bindings and zero projection collectors, not zero application-model subscribers.",
+            "Picked vehicle-7 in the list with A closed, advanced one revision, then reopened A: A showed vehicle-7 at the current revision. Route point conversions stayed at 384.",
+            "At 390 by 650 CSS pixels the list fit below the map and selecting a row highlighted its marker. Input was a mouse in an emulated viewport, not touch."
+        ],
+        "limits": "No new timing measurements, native desktop UI test or device-level touch test. Full-height screenshots with larger emulated viewports showed a repeated strip in the integrated capture; no pixel-perfect claim for those viewports."
+    },
     "scope_limits": [
         "Domain-specific Vehicle/Route adapter, not a universal user-model API",
         "Derived store reconciliation still scans the scene and copies FeatureStore maps",
