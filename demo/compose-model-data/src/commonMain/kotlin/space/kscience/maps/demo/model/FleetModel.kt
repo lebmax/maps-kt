@@ -153,9 +153,9 @@ private class ImmutableList<T>(values: Iterable<T>) : AbstractList<T>() {
     override fun get(index: Int): T = elements[index]
 }
 
-private fun <T> immutableList(values: Iterable<T>): List<T> = ImmutableList(values)
+internal fun <T> immutableList(values: Iterable<T>): List<T> = ImmutableList(values)
 
-private fun validatePosition(position: Position) {
+internal fun validatePosition(position: Position) {
     require(position.latitudeDegrees.isFinite() && position.longitudeDegrees.isFinite()) {
         "Coordinates must be finite"
     }

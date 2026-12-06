@@ -40,12 +40,28 @@ import space.kscience.maps.compose.MapView
 import space.kscience.maps.compose.WebMercatorSpace
 import space.kscience.maps.coordinates.Gmc
 import space.kscience.maps.demo.model.FleetModel
+import space.kscience.maps.demo.model.MonitoringModel
 import space.kscience.maps.features.ViewConfig
 import space.kscience.maps.features.MouseListener
 
 @Composable
 fun PrototypeApp(onDiagnostics: (String) -> Unit = {}) {
-    val model = remember { FleetModel() }
+    val fleet = remember { FleetModel() }
+    val monitoring = remember { MonitoringModel() }
+    var tab by remember { mutableIntStateOf(0) }
+    MaterialTheme(colors = lightColors(primary = Color(0xFF147D92), secondary = Color(0xFFB54B3A))) {
+        Column(Modifier.fillMaxSize().background(Color.White)) {
+            TabRow(tab, backgroundColor = Color.White, contentColor = MaterialTheme.colors.primary) {
+                Tab(tab == 0, { tab = 0 }, text = { Text("Fleet") })
+                Tab(tab == 1, { tab = 1 }, text = { Text("Sensors & zones") })
+            }
+            if (tab == 0) FleetScreen(fleet, onDiagnostics) else MonitoringScreen(monitoring, onDiagnostics)
+        }
+    }
+}
+
+@Composable
+private fun FleetScreen(model: FleetModel, onDiagnostics: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val presentation = remember { FleetPresentation("fleet", model, scope) }
     val link = remember { FleetSelectionLink("fleet", model) }
@@ -98,70 +114,67 @@ fun PrototypeApp(onDiagnostics: (String) -> Unit = {}) {
     }.toString()
     SideEffect { onDiagnostics(diagnostics) }
 
-    MaterialTheme(colors = lightColors(primary = Color(0xFF147D92), secondary = Color(0xFFB54B3A))) {
-        Column(Modifier.fillMaxSize().background(Color.White)) {
-            FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text("Fleet", Modifier.align(Alignment.CenterVertically).padding(end = 16.dp), style = MaterialTheme.typography.h6)
-                Tool(if (running) Icons.Default.Pause else Icons.Default.PlayArrow, "Run", Modifier.record("run")) { running = !running }
-                Tool(Icons.Default.SkipNext, "Step", Modifier.record("step")) { model.advance() }
-                Tool(Icons.Default.SwapVert, "Reorder", Modifier.record("reorder")) { model.reorder() }
-                Tool(Icons.Default.DeleteOutline, "Delete", Modifier.record("delete")) {
-                    val id = selectedVehicleId ?: b?.selectedVehicle()?.id ?: model.snapshot.vehicles.firstOrNull()?.id
-                    if (id != null) model.removeVehicle(id)
-                }
-                Tool(Icons.Default.RestartAlt, "Reset model", Modifier.record("reset")) { model.reset() }
-                TextButton(onClick = { if (!openA) generationA++; openA = !openA }, modifier = Modifier.record("openA")) {
-                    Text(if (openA) "A: on" else "A: off")
-                }
-                TextButton(onClick = { if (!openB) generationB++; openB = !openB }, modifier = Modifier.record("openB")) {
-                    val name = if (showList) "List" else "B"
-                    Text(if (openB) "$name: on" else "$name: off")
-                }
-                Tool(if (showList) Icons.Default.Map else Icons.Default.List,
-                    if (showList) "Show map B" else "Show vehicle list", Modifier.record("switchB")) {
-                    showList = !showList
-                    openB = true
-                }
-                Text("rev ${snapshot.revision} / ${snapshot.vehicles.size}", Modifier.align(Alignment.CenterVertically).padding(8.dp))
+    Column(Modifier.fillMaxSize().background(Color.White)) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text("Fleet", Modifier.align(Alignment.CenterVertically).padding(end = 16.dp), style = MaterialTheme.typography.h6)
+            Tool(if (running) Icons.Default.Pause else Icons.Default.PlayArrow, "Run", Modifier.record("run")) { running = !running }
+            Tool(Icons.Default.SkipNext, "Step", Modifier.record("step")) { model.advance() }
+            Tool(Icons.Default.SwapVert, "Reorder", Modifier.record("reorder")) { model.reorder() }
+            Tool(Icons.Default.DeleteOutline, "Delete", Modifier.record("delete")) {
+                val id = selectedVehicleId ?: b?.selectedVehicle()?.id ?: model.snapshot.vehicles.firstOrNull()?.id
+                if (id != null) model.removeVehicle(id)
             }
-            Divider()
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val horizontal = maxWidth >= 760.dp
-                Layout(
-                    modifier = Modifier.fillMaxSize(),
-                    content = {
-                        val initialZoom = if (horizontal) 10.3f else 9.5f
-                        PaneSlot("A", openA, a, presentation, initialZoom, { openA = false }, { generationA++; openA = true }, rects, panes, link::pick)
-                        if (b != null) {
-                            PaneSlot("B", openB, b, presentation, initialZoom, { openB = false }, { generationB++; openB = true }, rects, panes)
-                        } else if (openB) {
-                            VehicleListPane(snapshot, selectedVehicleId, link::pickVehicle, Modifier.fillMaxSize().record("list"))
-                        } else {
-                            ClosedPane("list", Modifier.record("reopenList")) { openB = true }
-                        }
-                    },
-                ) { measurables, constraints ->
-                    val width = constraints.maxWidth
-                    val height = constraints.maxHeight
-                    val firstWidth = if (horizontal) width / 2 else width
-                    val firstHeight = if (horizontal) height else height / 2
-                    val first = measurables[0].measure(Constraints.fixed(firstWidth, firstHeight))
-                    val second = measurables[1].measure(Constraints.fixed(
-                        if (horizontal) width - firstWidth else width,
-                        if (horizontal) height else height - firstHeight,
-                    ))
-                    layout(width, height) {
-                        first.place(0, 0)
-                        second.place(if (horizontal) firstWidth else 0, if (horizontal) 0 else firstHeight)
-                    }
-                }
+            Tool(Icons.Default.RestartAlt, "Reset model", Modifier.record("reset")) { model.reset() }
+            TextButton(onClick = { if (!openA) generationA++; openA = !openA }, modifier = Modifier.record("openA")) {
+                Text(if (openA) "A: on" else "A: off")
             }
-            Divider()
-            Text("map bindings $bindings / active projections $collectors / route points ${presentation.projection.convertedRoutePoints}",
-                Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.caption)
+            TextButton(onClick = { if (!openB) generationB++; openB = !openB }, modifier = Modifier.record("openB")) {
+                val name = if (showList) "List" else "B"
+                Text(if (openB) "$name: on" else "$name: off")
+            }
+            Tool(if (showList) Icons.Default.Map else Icons.Default.List,
+                if (showList) "Show map B" else "Show vehicle list", Modifier.record("switchB")) {
+                showList = !showList
+                openB = true
+            }
+            Text("rev ${snapshot.revision} / ${snapshot.vehicles.size}", Modifier.align(Alignment.CenterVertically).padding(8.dp))
+        }
+        Divider()
+        TwoPanes(Modifier.weight(1f).fillMaxWidth()) { horizontal ->
+            val initialZoom = if (horizontal) 10.3f else 9.5f
+            PaneSlot("A", openA, a, presentation, initialZoom, { openA = false }, { generationA++; openA = true }, rects, panes, link::pick)
+            if (b != null) {
+                PaneSlot("B", openB, b, presentation, initialZoom, { openB = false }, { generationB++; openB = true }, rects, panes)
+            } else if (openB) {
+                VehicleListPane(snapshot, selectedVehicleId, link::pickVehicle, Modifier.fillMaxSize().record("list"))
+            } else {
+                ClosedPane("list", Modifier.record("reopenList")) { openB = true }
+            }
+        }
+        Divider()
+        Text("map bindings $bindings / active projections $collectors / route points ${presentation.projection.convertedRoutePoints}",
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.caption)
+    }
+}
+
+@Composable
+internal fun TwoPanes(modifier: Modifier, content: @Composable (horizontal: Boolean) -> Unit) {
+    BoxWithConstraints(modifier) {
+        val horizontal = maxWidth >= 760.dp
+        Layout({ content(horizontal) }, Modifier.fillMaxSize()) { panes, constraints ->
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            val w = if (horizontal) width / 2 else width
+            val h = if (horizontal) height else height / 2
+            val first = panes[0].measure(Constraints.fixed(w, h))
+            val second = panes[1].measure(Constraints.fixed(if (horizontal) width - w else w, if (horizontal) h else height - h))
+            layout(width, height) {
+                first.place(0, 0)
+                second.place(if (horizontal) w else 0, if (horizontal) 0 else h)
+            }
         }
     }
 }
@@ -241,7 +254,7 @@ private fun PaneSlot(
             Tool(Icons.Default.CenterFocusStrong, "Reset view $id", Modifier.record("reset$id")) {
                 mapState.viewPoint = WebMercatorSpace.ViewPoint(Gmc.ofDegrees(55.80, 37.625), initialZoom)
             }
-            Tool(Icons.Default.Close, "Close $id", Modifier.record("close$id"), onClose)
+            Tool(Icons.Default.Close, "Close $id", Modifier.record("close$id"), onClick = onClose)
         }
         Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned {
             mapRect = it.boundsInWindow()
@@ -276,7 +289,7 @@ private fun ClosedPane(id: String, buttonModifier: Modifier, onOpen: () -> Unit)
 }
 
 @Composable
-private fun Tool(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun Tool(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     BasicTooltipBox(
         positionProvider = ToolTipPosition,
         state = rememberBasicTooltipState(),
@@ -284,7 +297,7 @@ private fun Tool(icon: ImageVector, label: String, modifier: Modifier = Modifier
         focusable = false,
         tooltip = { Surface(elevation = 4.dp) { Text(label, Modifier.padding(8.dp)) } },
     ) {
-        IconButton(onClick, Modifier.size(40.dp)) { Icon(icon, contentDescription = label) }
+        IconButton(onClick, Modifier.size(40.dp), enabled = enabled) { Icon(icon, contentDescription = label) }
     }
 }
 

@@ -82,8 +82,24 @@
         ],
         "limits": "No new timing measurements, native desktop UI test or device-level touch test. Full-height screenshots with larger emulated viewports showed a repeated strip in the integrated capture; no pixel-perfect claim for those viewports."
     },
+    "sensor_zone_followup": {
+        "date": "2026-12-06",
+        "baseline_commit": "b17e6ba",
+        "reproduce": "Open Sensors & zones. Select North zone in the list, then its sensor on the map. Sample, reverse the order, and remove the selected sensor. Click its former position: North zone still exists. Hide the map, select another row, sample and reopen it.",
+        "data_boundary": "One MonitoringModel emits immutable snapshots of sensors and zones. The list consumes both collections directly. Only the mounted map adapter owns a FeatureStore and converts rings into polygon coordinates and projected hit paths.",
+        "selection": "The screen owns SiteId(kind, id) for one model instance; sensor:north and zone:north are independent. Markers paint above polygons and picking walks reverse paint order. Camera fitting runs on mount, not on each sample or selection.",
+        "geometry": "The local adapter uses CircleFeature for marker hits and Compose PathHitTester on closed Web Mercator paths for polygon hits. Unchanged zone rings reuse their projected geometry while mounted; replacing a ring invalidates its path. Hiding and reopening the map builds a new adapter.",
+        "checks": {
+            "automated": "29/29 passed on each of JVM and Wasm browser, zero skipped (17 prior scenarios, 7 monitoring model, 5 monitoring map). Wasm development distribution and core/features/compose apiCheck passed.",
+            "common": "Model ownership/validation, selection by kind, sampling, reorder/remove/reset, ring replacement, projected camera fit, concavity, winding, notch misses and overlap order.",
+            "jvm_window": "Selected a zone row and saw the matching polygon change color; clicked a zone and then a marker over another zone and saw the corresponding rows selected.",
+            "wasm_browser": "Mouse clicks verified both selection directions, a miss in the concave notch, distinct north IDs, reorder/delete, sample while hidden and selection on remount. The updated temperature was visible in both the row and map caption."
+        },
+        "conclusion": "The repeatable boundary is the application snapshot and a stable entity key. Mapping shapes, deciding what a hit means and styling the result stay domain-specific. No shared public API was extracted.",
+        "limits": "One model per screen, single writer; simple local rings with no holes or date-line crossing (span up to 0.15 degrees per axis). No touch-device, large-scene or performance evidence."
+    },
     "scope_limits": [
-        "Domain-specific Vehicle/Route adapter, not a universal user-model API",
+        "Two domain-specific adapters (fleet and monitoring), not a universal user-model API",
         "Derived store reconciliation still scans the scene and copies FeatureStore maps",
         "No streaming buffer, decimation, renderer changes or global geometry cache",
         "Existing APIs and dumps, resource ZIP fix and chart repositories are not changed"
