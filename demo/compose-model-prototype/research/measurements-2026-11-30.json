@@ -1,0 +1,146 @@
+{
+    "java": "21.0.12.1+1-LTS",
+    "os": "Windows 11",
+    "scope": "Synchronous preparation and two derived FeatureStores; excludes model update, Compose and drawing",
+    "baseline": "Same adapter with a separate cached projection per view, not the existing renderer",
+    "limitations": "Single process, noisy workstation, no p95 acceptance gate; allocated bytes are not retained heap",
+    "measurements": [
+        {
+            "vehicles": 100,
+            "workload": "positions",
+            "preparation": "independent-per-view-cached",
+            "samples": 256,
+            "warmup": 128,
+            "p50_ns": 188400,
+            "p95_ns": 371100,
+            "mean_allocated_bytes": 136796.875,
+            "route_points_converted": 768
+        },
+        {
+            "vehicles": 100,
+            "workload": "positions",
+            "preparation": "shared",
+            "samples": 256,
+            "warmup": 128,
+            "p50_ns": 87300,
+            "p95_ns": 158600,
+            "mean_allocated_bytes": 116052.75,
+            "route_points_converted": 384
+        },
+        {
+            "vehicles": 100,
+            "workload": "style",
+            "preparation": "independent-per-view-cached",
+            "samples": 256,
+            "warmup": 128,
+            "p50_ns": 227600,
+            "p95_ns": 433000,
+            "mean_allocated_bytes": 218274.03125,
+            "route_points_converted": 768
+        },
+        {
+            "vehicles": 100,
+            "workload": "style",
+            "preparation": "shared",
+            "samples": 256,
+            "warmup": 128,
+            "p50_ns": 136800,
+            "p95_ns": 274500,
+            "mean_allocated_bytes": 209200.0,
+            "route_points_converted": 384
+        },
+        {
+            "vehicles": 1000,
+            "workload": "positions",
+            "preparation": "shared",
+            "samples": 256,
+            "warmup": 128,
+            "p50_ns": 673600,
+            "p95_ns": 1762200,
+            "mean_allocated_bytes": 1122563.09375,
+            "route_points_converted": 384
+        },
+        {
+            "vehicles": 1000,
+            "workload": "positions",
+            "preparation": "independent-per-view-cached",
+            "samples": 256,
+            "warmup": 128,
+            "p50_ns": 554600,
+            "p95_ns": 833500,
+            "mean_allocated_bytes": 1215296.0,
+            "route_points_converted": 768
+        },
+        {
+            "vehicles": 1000,
+            "workload": "style",
+            "preparation": "shared",
+            "samples": 256,
+            "warmup": 128,
+            "p50_ns": 644200,
+            "p95_ns": 798800,
+            "mean_allocated_bytes": 2008864.0,
+            "route_points_converted": 384
+        },
+        {
+            "vehicles": 1000,
+            "workload": "style",
+            "preparation": "independent-per-view-cached",
+            "samples": 256,
+            "warmup": 128,
+            "p50_ns": 710600,
+            "p95_ns": 1468800,
+            "mean_allocated_bytes": 2008800.0,
+            "route_points_converted": 768
+        },
+        {
+            "vehicles": 10000,
+            "workload": "positions",
+            "preparation": "independent-per-view-cached",
+            "samples": 256,
+            "warmup": 128,
+            "p50_ns": 11004000,
+            "p95_ns": 16578000,
+            "mean_allocated_bytes": 1.2045088E7,
+            "route_points_converted": 768
+        },
+        {
+            "vehicles": 10000,
+            "workload": "positions",
+            "preparation": "shared",
+            "samples": 256,
+            "warmup": 128,
+            "p50_ns": 8401300,
+            "p95_ns": 17942400,
+            "mean_allocated_bytes": 1.1139E7,
+            "route_points_converted": 384
+        },
+        {
+            "vehicles": 10000,
+            "workload": "style",
+            "preparation": "independent-per-view-cached",
+            "samples": 256,
+            "warmup": 128,
+            "p50_ns": 9795400,
+            "p95_ns": 16357700,
+            "mean_allocated_bytes": 1.9862432E7,
+            "route_points_converted": 768
+        },
+        {
+            "vehicles": 10000,
+            "workload": "style",
+            "preparation": "shared",
+            "samples": 256,
+            "warmup": 128,
+            "p50_ns": 9292200,
+            "p95_ns": 18068200,
+            "mean_allocated_bytes": 1.9862400375E7,
+            "route_points_converted": 384
+        }
+    ],
+    "retention_probe": {
+        "heap_delta_bytes_with_latest_state": 8404560,
+        "features_after_close": 0,
+        "limitation": "GC/heap observation only; not an object census or a proof of zero leaks"
+    }
+}

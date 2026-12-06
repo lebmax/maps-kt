@@ -1,0 +1,274 @@
+@file:OptIn(
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
+)
+
+package space.kscience.maps.demo.composition
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BasicTooltipBox
+import androidx.compose.foundation.rememberBasicTooltipState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupPositionProvider
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.*
+import space.kscience.maps.compose.MapCanvasState
+import space.kscience.maps.compose.MapView
+import space.kscience.maps.compose.WebMercatorSpace
+import space.kscience.maps.coordinates.Gmc
+import space.kscience.maps.demo.model.FleetModel
+import space.kscience.maps.features.ViewConfig
+import space.kscience.maps.features.MouseListener
+
+@Composable
+fun PrototypeApp(onDiagnostics: (String) -> Unit = {}) {
+    val model = remember { FleetModel() }
+    val scope = rememberCoroutineScope()
+    val presentation = remember { FleetPresentation("fleet", model, scope) }
+    var running by remember { mutableStateOf(false) }
+    var openA by remember { mutableStateOf(true) }
+    var openB by remember { mutableStateOf(true) }
+    var generationA by remember { mutableIntStateOf(0) }
+    var generationB by remember { mutableIntStateOf(0) }
+    val a = remember(generationA) { FleetView() }
+    val b = remember(generationB) { FleetView(ViewAppearance(alternate = true)) }
+    val snapshot by model.snapshots.collectAsState()
+    val bindings by presentation.viewBindings.collectAsState()
+    val collectors by presentation.sourceCollectors.collectAsState()
+    val rects = remember { mutableStateMapOf<String, JsonObject>() }
+    val panes = remember { mutableStateMapOf<String, JsonObject>() }
+    val density = LocalDensity.current.density
+    fun Modifier.record(name: String): Modifier = onGloballyPositioned {
+        val json = it.boundsInWindow().toJson(density)
+        if (rects[name] != json) rects[name] = json
+    }
+
+    LaunchedEffect(running) {
+        while (running) {
+            delay(100)
+            model.advance()
+        }
+    }
+    LaunchedEffect(a, openA) { if (openA) presentation.renderInto(a) }
+    LaunchedEffect(b, openB) { if (openB) presentation.renderInto(b) }
+    DisposableEffect(a) { onDispose { a.close() } }
+    DisposableEffect(b) { onDispose { b.close() } }
+    DisposableEffect(presentation) { onDispose { presentation.close() } }
+    val diagnostics = buildJsonObject {
+        put("revision", snapshot.revision)
+        put("vehicles", snapshot.vehicles.size)
+        put("running", running)
+        put("bindings", bindings)
+        put("sourceCollectors", collectors)
+        put("convertedRoutePoints", presentation.projection.convertedRoutePoints)
+        put("openA", openA)
+        put("openB", openB)
+        put("rects", JsonObject(rects.toMap()))
+        put("panes", JsonObject(panes.toMap()))
+    }.toString()
+    SideEffect { onDiagnostics(diagnostics) }
+
+    MaterialTheme(colors = lightColors(primary = Color(0xFF147D92), secondary = Color(0xFFB54B3A))) {
+        Column(Modifier.fillMaxSize().background(Color.White)) {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text("Fleet", Modifier.align(Alignment.CenterVertically).padding(end = 16.dp), style = MaterialTheme.typography.h6)
+                Tool(if (running) Icons.Default.Pause else Icons.Default.PlayArrow, "Run", Modifier.record("run")) { running = !running }
+                Tool(Icons.Default.SkipNext, "Step", Modifier.record("step")) { model.advance() }
+                Tool(Icons.Default.SwapVert, "Reorder", Modifier.record("reorder")) { model.reorder() }
+                Tool(Icons.Default.DeleteOutline, "Delete", Modifier.record("delete")) {
+                    val id = a.selectedVehicle()?.id ?: b.selectedVehicle()?.id ?: model.snapshot.vehicles.firstOrNull()?.id
+                    if (id != null) model.removeVehicle(id)
+                }
+                Tool(Icons.Default.RestartAlt, "Reset model", Modifier.record("reset")) { model.reset() }
+                TextButton(onClick = { if (!openA) generationA++; openA = !openA }, modifier = Modifier.record("openA")) {
+                    Text(if (openA) "A: on" else "A: off")
+                }
+                TextButton(onClick = { if (!openB) generationB++; openB = !openB }, modifier = Modifier.record("openB")) {
+                    Text(if (openB) "B: on" else "B: off")
+                }
+                Text("rev ${snapshot.revision} / ${snapshot.vehicles.size}", Modifier.align(Alignment.CenterVertically).padding(8.dp))
+            }
+            Divider()
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val horizontal = maxWidth >= 760.dp
+                Layout(
+                    modifier = Modifier.fillMaxSize(),
+                    content = {
+                        val initialZoom = if (horizontal) 10.3f else 9.5f
+                        PaneSlot("A", openA, a, presentation, initialZoom, { openA = false }, { generationA++; openA = true }, rects, panes)
+                        PaneSlot("B", openB, b, presentation, initialZoom, { openB = false }, { generationB++; openB = true }, rects, panes)
+                    },
+                ) { measurables, constraints ->
+                    val width = constraints.maxWidth
+                    val height = constraints.maxHeight
+                    val firstWidth = if (horizontal) width / 2 else width
+                    val firstHeight = if (horizontal) height else height / 2
+                    val first = measurables[0].measure(Constraints.fixed(firstWidth, firstHeight))
+                    val second = measurables[1].measure(Constraints.fixed(
+                        if (horizontal) width - firstWidth else width,
+                        if (horizontal) height else height - firstHeight,
+                    ))
+                    layout(width, height) {
+                        first.place(0, 0)
+                        second.place(if (horizontal) firstWidth else 0, if (horizontal) 0 else firstHeight)
+                    }
+                }
+            }
+            Divider()
+            Text("bindings $bindings / source collectors $collectors / route points ${presentation.projection.convertedRoutePoints}",
+                Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.caption)
+        }
+    }
+}
+
+@Composable
+private fun PaneSlot(
+    id: String,
+    open: Boolean,
+    view: FleetView,
+    presentation: FleetPresentation,
+    initialZoom: Float,
+    onClose: () -> Unit,
+    onOpen: () -> Unit,
+    rects: MutableMap<String, JsonObject>,
+    panes: MutableMap<String, JsonObject>,
+) {
+    val density = LocalDensity.current
+    fun Modifier.record(name: String): Modifier = onGloballyPositioned {
+        val json = it.boundsInWindow().toJson(density.density)
+        if (rects[name] != json) rects[name] = json
+    }
+    if (!open) {
+        Box(Modifier.fillMaxSize().background(Color(0xFFF2F4F5)), contentAlignment = Alignment.Center) {
+            TextButton(onClick = onOpen, modifier = Modifier.record("reopen$id")) { Text("Open $id") }
+        }
+        return
+    }
+    val revision by view.revision.collectAsState()
+    val selection by view.selection.collectAsState()
+    val appearance by view.appearance.collectAsState()
+    val mapState = MapCanvasState.remember(
+        config = ViewConfig(
+            zoomOnDoubleClick = false,
+            onClick = MouseListener { event, point -> if (event.buttons.isPrimaryPressed) view.selectAt(point) },
+        ),
+        initialViewPoint = WebMercatorSpace.ViewPoint(Gmc.ofDegrees(55.80, 37.625), initialZoom),
+    )
+    var mapRect by remember { mutableStateOf(Rect.Zero) }
+    val focus = mapState.viewPoint.focus
+    val zoom = mapState.zoom
+    val canvasSize = mapState.canvasSize
+    val first = presentation.prepared.value.vehicles.firstOrNull()
+    val offset = first?.let { mapState.toOffset(it.position, density) }
+    val paneDiagnostics = buildJsonObject {
+        put("revision", revision)
+        put("selection", selection?.id?.let(::JsonPrimitive) ?: JsonNull)
+        put("alternate", appearance.alternate)
+        put("routesVisible", appearance.routesVisible)
+        put("zoom", zoom)
+        put("focus", focus.toString())
+        put("width_dp", canvasSize.width.value)
+        put("height_dp", canvasSize.height.value)
+        if (first != null && offset != null) putJsonObject("firstVehicle") {
+            put("id", first.ref.id)
+            put("x", (mapRect.left + offset.x) / density.density)
+            put("y", (mapRect.top + offset.y) / density.density)
+        }
+    }
+    SideEffect { if (panes[id] != paneDiagnostics) panes[id] = paneDiagnostics }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(id, style = MaterialTheme.typography.h6)
+            Text("rev $revision", Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialTheme.typography.caption)
+            Tool(Icons.Default.Palette, "Style $id", Modifier.record("style$id")) {
+                view.setAppearance(appearance.copy(alternate = !appearance.alternate))
+            }
+            Tool(if (appearance.routesVisible) Icons.Default.Route else Icons.Default.VisibilityOff, "Routes $id", Modifier.record("routes$id")) {
+                view.setAppearance(appearance.copy(routesVisible = !appearance.routesVisible))
+            }
+            Tool(Icons.Default.CenterFocusStrong, "Reset view $id", Modifier.record("reset$id")) {
+                mapState.viewPoint = WebMercatorSpace.ViewPoint(Gmc.ofDegrees(55.80, 37.625), initialZoom)
+            }
+            Tool(Icons.Default.Close, "Close $id", Modifier.record("close$id"), onClose)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned {
+            mapRect = it.boundsInWindow()
+            val json = mapRect.toJson(density.density)
+            if (rects["map$id"] != json) rects["map$id"] = json
+        }.background(if (appearance.alternate) Color(0xFFFAF7F2) else Color(0xFFF1F6F5))) {
+            Canvas(Modifier.fillMaxSize()) {
+                val step = 48.dp.toPx()
+                var x = 0f
+                while (x < size.width) {
+                    drawLine(Color(0xFFE0E7E5), Offset(x, 0f), Offset(x, size.height))
+                    x += step
+                }
+                var y = 0f
+                while (y < size.height) {
+                    drawLine(Color(0xFFE0E7E5), Offset(0f, y), Offset(size.width, y))
+                    y += step
+                }
+            }
+            MapView(mapState, view.store, Modifier.fillMaxSize())
+        }
+        Text(selection?.let { "${it.sourceId} / ${it.id}" } ?: "-",
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.caption)
+    }
+}
+
+@Composable
+private fun Tool(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    BasicTooltipBox(
+        positionProvider = ToolTipPosition,
+        state = rememberBasicTooltipState(),
+        modifier = modifier,
+        focusable = false,
+        tooltip = { Surface(elevation = 4.dp) { Text(label, Modifier.padding(8.dp)) } },
+    ) {
+        IconButton(onClick, Modifier.size(40.dp)) { Icon(icon, contentDescription = label) }
+    }
+}
+
+private object ToolTipPosition : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset = IntOffset(
+        anchorBounds.left.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+        (anchorBounds.bottom + 4).coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
+    )
+}
+
+private fun Rect.toJson(density: Float): JsonObject = buildJsonObject {
+    put("x", left / density)
+    put("y", top / density)
+    put("width", width / density)
+    put("height", height / density)
+}

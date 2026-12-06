@@ -1,0 +1,76 @@
+{
+    "date": "2026-11-30",
+    "status": "research-prototype",
+    "base": "dev/a865fcf497fa151cfa926c1d5ce5e3c00c74418a",
+    "architecture": {
+        "model": "compose-model-data: plain Kotlin, immutable application snapshots; no Compose or maps dependency",
+        "projection": "One source-owned normalization cache; reuse unchanged route geometry by identity",
+        "views": "Two independent FeatureStores, appearances, selections and MapCanvasStates",
+        "selection": "ViewConfig.onClick -> existing DomainFeature.contains -> source-scoped application ID",
+        "ownership": "Single UI writer. Closing views cancels their bindings, not the externally owned model. Sharing is not a cross-view frame transaction."
+    },
+    "commands": [
+        ".\\gradlew.bat :demo:compose-model-data:allTests :demo:compose-model-prototype:allTests",
+        ".\\gradlew.bat :demo:compose-model-prototype:wasmJsBrowserDevelopmentExecutableDistribution",
+        ".\\gradlew.bat :demo:compose-model-prototype:run",
+        ".\\gradlew.bat :demo:compose-model-prototype:measureModelBridge",
+        "node demo/compose-model-prototype/research/serve.cjs demo/compose-model-prototype/build/dist/wasmJs/developmentExecutable 4180"
+    ],
+    "environment": {
+        "gradle_jdk": "Microsoft OpenJDK 21.0.12.1",
+        "toolchain": "Unchanged repository Kotlin/Compose versions; JVM and Wasm only, no Android target or SDK required",
+        "browser_driver": "Integrated browser CDP, real mouse input and read-only diagnostics; no exported model setters",
+        "browser_tool_limit": "Native browser click/reload wrappers timed out; supported CDP commands worked"
+    },
+    "tests": {
+        "common_scenarios": 14,
+        "jvm": "passed",
+        "wasm_browser": "passed",
+        "existing_api_check": "core/features/compose apiCheck passed; existing dumps unchanged",
+        "existing_maps_jvm": "8 passed, 1 pre-existing skipped test across core/features/compose",
+        "regressions": [
+            "Immutable model lists including iterators and sublists",
+            "Read-only prepared lists, shared by both views without coordinate copies",
+            "Stable application identity after reorder/delete/reinsert",
+            "Marker selection ahead of an underlying route",
+            "Local style/visibility/selection isolation",
+            "Route replacement preserves previously prepared snapshots",
+            "Source subscription cleanup, remount and model-owner independence"
+        ]
+    },
+    "browser": {
+        "desktop": { "width_css_px": 1280, "height_css_px": 800, "device_scale_factor": 1 },
+        "mobile": { "width_css_px": 390, "height_css_px": 844, "device_scale_factor": 1.5 },
+        "passed": [
+            "Two nonblank offline map views; screenshots inspected for overlap",
+            "Pointer selection resolves vehicle-0 in the clicked view only",
+            "Style and route visibility remain local",
+            "Selection survives reorder, disappears on deletion",
+            "Pan and wheel zoom affect only the addressed viewport",
+            "Both active views receive the latest model revision at a requested source rate of 10 Hz",
+            "Closing one view leaves one binding; closing both leaves zero bindings and source collectors",
+            "Model revisions continue with no views; reopening gets the latest revision",
+            "Unchanged routes stay at 384 normalized points throughout these operations",
+            "Mobile controls stay inside the viewport; selection works at emulated density 2"
+        ],
+        "limits": [
+            "Emulated density-2 screenshot scaling differed from the native host scale; pixel framing at density 2 is not certified",
+            "No actual mobile device, native JVM window automation or touch/pinch test",
+            "No browser/Wasm allocation or frame-latency measurements",
+            "Subscription/feature cleanup is not a proof of zero native or GPU leaks"
+        ]
+    },
+    "measurements": {
+        "raw": "measurements-2026-11-30.json",
+        "scope": "Preparation and two derived stores only; excludes model updates, Compose, drawing and diagnostics",
+        "comparison": "Shared preparation versus the same adapter with an independent cached projection per view",
+        "conclusion": "Fewer route conversions and lower position-update allocations observed. p95 results are mixed; no general speedup established.",
+        "limits": "One process on a noisy workstation, 128 warmups and 256 samples per variant; GC heap delta is not retained-object accounting"
+    },
+    "scope_limits": [
+        "Domain-specific Vehicle/Route adapter, not a universal user-model API",
+        "Derived store reconciliation still scans the scene and copies FeatureStore maps",
+        "No streaming buffer, decimation, renderer changes or global geometry cache",
+        "Existing APIs and dumps, resource ZIP fix and chart repositories are not changed"
+    ]
+}

@@ -58,6 +58,8 @@ include(
     ":demo:scheme",
     ":demo:polygon-editor",
     ":demo:trajectory-playground",
-    ":demo:maps-wasm"
+    ":demo:maps-wasm",
+    ":demo:compose-model-data",
+    ":demo:compose-model-prototype"
 )
 
