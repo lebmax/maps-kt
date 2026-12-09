@@ -15,8 +15,11 @@ import kotlinx.serialization.json.*
 import space.kscience.maps.compose.MapCanvasState
 import space.kscience.maps.compose.MapView
 import space.kscience.maps.demo.model.*
+import space.kscience.maps.features.ExperimentalFeatureBindingApi
+import space.kscience.maps.features.FeaturePicker
 import space.kscience.maps.features.MouseListener
 import space.kscience.maps.features.ViewConfig
+import space.kscience.maps.features.pick
 
 @Composable
 internal fun MonitoringScreen(model: MonitoringModel, onDiagnostics: (String) -> Unit) {
@@ -64,8 +67,10 @@ internal fun MonitoringScreen(model: MonitoringModel, onDiagnostics: (String) ->
 }
 
 @Composable
+@OptIn(ExperimentalFeatureBindingApi::class)
 private fun MonitoringMapPane(snapshot: MonitoringSnapshot, selected: SiteId?, onSelect: (SiteId?) -> Unit) {
     val map = remember { MonitoringMap() }
+    val picker = remember(map) { FeaturePicker(map.store) }
     DisposableEffect(map) { onDispose { map.close() } }
     val pick by rememberUpdatedState(onSelect)
     LaunchedEffect(map, snapshot, selected) { map.apply(snapshot, selected) }
@@ -74,12 +79,12 @@ private fun MonitoringMapPane(snapshot: MonitoringSnapshot, selected: SiteId?, o
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val initial = remember { initialMonitoringView(snapshot, maxWidth.value, maxHeight.value) }
             val state = MapCanvasState.remember(
-                config = ViewConfig(zoomOnDoubleClick = false, onClick = MouseListener { event, point ->
-                    if (event.buttons.isPrimaryPressed) pick(map.pick(point))
+                config = ViewConfig(zoomOnDoubleClick = false, onClick = MouseListener { event, _ ->
+                    if (event.buttons.isPrimaryPressed) pick(map.binding.pick(picker, event.changes.first().position)?.owner)
                 }),
                 initialViewPoint = initial,
             )
-            MapView(state, map.store, Modifier.fillMaxSize())
+            MapView(state, picker, Modifier.fillMaxSize())
         }
         val caption = when (selected?.kind) {
             SiteKind.SENSOR -> snapshot.sensors.first { it.id == selected.id }.let { "${it.name}  ·  ${it.temperatureC} °C" }

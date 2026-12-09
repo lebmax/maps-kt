@@ -124,6 +124,14 @@
         ],
         "limits": "The JVM pointer test requires an interactive desktop. The browser runner requires Playwright and installed Chrome (or CHROMIUM_CHANNEL=msedge). Tests exercise mouse input, not touch or concurrent writes."
     },
+    "monitoring_picker_followup": {
+        "baseline_commit": "5c6ab09",
+        "regression": "Before the fix, PolygonPickingTest rendered a filled pixel at (96,92) at zoom 14, but FeaturePicker missed it on both JVM and Wasm. The implicit closing edge was the cap of a concave ring.",
+        "contract": "FeaturePicker uses the polygon path drawn in the last frame. MonitoringMap binds SiteId(SENSOR, id) to a marker and SiteId(ZONE, id) to a fill. The screen owns selection; hiding the map does not close the model.",
+        "verification": "The demo passed 24 tests on JVM and 24 in Chrome Headless on Wasm. PolygonPickingTest checks both windings at zoom 14 and 15.25. MonitoringScreenPickingTest sends pointer events to the marker, the adjacent fill, the notch and the former marker position after removal. The Wasm development distribution builds.",
+        "native_window": "The separate, opt-in SourcesPointerTest for Two sources timed out twice with AWT Robot on this desktop. The final default JVM suite skipped that test; the cause of the native pointer timeout was not established.",
+        "limits": "Picking tests use interior and exterior pixels, not antialiased boundary pixels. Existing gesture dispatch and geographic DomainFeature.contains are unchanged."
+    },
     "scope_limits": [
         "Two domain-specific adapters (fleet and monitoring), not a universal user-model API",
         "Derived store reconciliation still scans the scene and copies FeatureStore maps",

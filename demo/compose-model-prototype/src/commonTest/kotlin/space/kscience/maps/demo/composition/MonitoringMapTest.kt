@@ -1,10 +1,21 @@
+@file:OptIn(
+    androidx.compose.ui.ExperimentalComposeUiApi::class,
+    space.kscience.maps.features.ExperimentalFeatureBindingApi::class,
+)
+
 package space.kscience.maps.demo.composition
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.use
+import space.kscience.maps.compose.MapCanvasState
+import space.kscience.maps.compose.MapView
 import space.kscience.maps.compose.WebMercatorSpace
 import space.kscience.maps.coordinates.Gmc
 import space.kscience.maps.demo.model.*
-import space.kscience.maps.features.FeatureStore
-import space.kscience.maps.features.PolygonFeature
+import space.kscience.maps.features.*
 import kotlin.math.abs
 import kotlin.test.*
 
@@ -44,10 +55,10 @@ class MonitoringMapTest {
             val map = MonitoringMap()
             map.apply(MonitoringSnapshot(0, emptyList(), listOf(zone.copy(ring = ZoneRing(ring)))), null)
             for (zoom in listOf(9.5f, 13f)) {
-                assertEquals(zoneId, map.pick(viewPoint(0.5, 2.0, zoom)))
-                assertEquals(zoneId, map.pick(viewPoint(1.0, 0.5, zoom)))
-                assertNull(map.pick(viewPoint(2.0, 2.0, zoom)))
-                assertNull(map.pick(viewPoint(-0.5, 0.5, zoom)))
+                assertEquals(zoneId, pickMonitoringOwner(map, viewPoint(0.5, 2.0, zoom)))
+                assertEquals(zoneId, pickMonitoringOwner(map, viewPoint(1.0, 0.5, zoom)))
+                assertNull(pickMonitoringOwner(map, viewPoint(2.0, 2.0, zoom)))
+                assertNull(pickMonitoringOwner(map, viewPoint(-0.5, 0.5, zoom)))
             }
         }
     }
@@ -57,11 +68,12 @@ class MonitoringMapTest {
         val model = MonitoringModel(MonitoringSnapshot(0, listOf(sensor), listOf(zone)))
         val map = MonitoringMap()
         map.apply(model.snapshot, zoneId)
-        assertEquals(sensorId, map.pick(viewPoint(0.5, 2.0)))
+        assertEquals(sensorId, pickMonitoringOwner(map, viewPoint(0.5, 2.0)))
         model.remove(sensorId)
         map.apply(model.snapshot, null)
-        assertEquals(zoneId, map.pick(viewPoint(0.5, 2.0)))
-        assertEquals(setOf("monitoring", "monitoring/ZONE:north"), map.store.features.keys)
+        assertEquals(zoneId, pickMonitoringOwner(map, viewPoint(0.5, 2.0)))
+        assertNull(map.binding.ref(sensorId.mapPart()))
+        assertNotNull(map.binding.ref(zoneId.mapPart())?.resolve())
     }
 
     @Test
@@ -70,10 +82,10 @@ class MonitoringMapTest {
         val model = MonitoringModel(MonitoringSnapshot(0, emptyList(), listOf(zone, other)))
         val map = MonitoringMap()
         map.apply(model.snapshot, null)
-        assertEquals(SiteId(SiteKind.ZONE, "second"), map.pick(viewPoint(0.5, 2.0)))
+        assertEquals(SiteId(SiteKind.ZONE, "second"), pickMonitoringOwner(map, viewPoint(0.5, 2.0)))
         model.reorder()
         map.apply(model.snapshot, null)
-        assertEquals(zoneId, map.pick(viewPoint(0.5, 2.0)))
+        assertEquals(zoneId, pickMonitoringOwner(map, viewPoint(0.5, 2.0)))
     }
 
     @Test
@@ -92,21 +104,24 @@ class MonitoringMapTest {
         first.close()
         assertFailsWith<IllegalStateException> { first.apply(snapshot, zoneId) }
         assertSame(features, store.features)
-        assertNull(first.pick(viewPoint(0.5, 2.0)))
-        assertEquals(sensorId, replacement.pick(viewPoint(0.5, 2.0)))
+        assertNull(pickMonitoringOwner(first, viewPoint(0.5, 2.0)))
+        assertEquals(sensorId, pickMonitoringOwner(replacement, viewPoint(0.5, 2.0)))
     }
 
     @Test
     fun samplingAndSelectionReuseGeometryWhileRingReplacementInvalidatesPicking() {
         val model = MonitoringModel(MonitoringSnapshot(0, listOf(sensor), listOf(zone)))
         val map = MonitoringMap()
-        fun points() = (map.store.features.getValue("monitoring/ZONE:north") as PolygonFeature<*>).points
+        fun polygon() = map.binding.ref(zoneId.mapPart())?.resolve() as PolygonFeature<Gmc>
+        fun points() = polygon().points
         map.apply(model.snapshot, null)
+        val originalRef = assertNotNull(map.binding.ref(zoneId.mapPart()))
         val original = points()
         val oldSnapshot = model.snapshot
         model.sample()
         map.apply(model.snapshot, zoneId)
         assertSame(original, points())
+        assertSame(originalRef.resolve(), polygon())
         assertNotEquals(oldSnapshot.sensors.first().temperatureC, model.snapshot.sensors.first().temperatureC)
         val triangle = ZoneRing(listOf(pos(3.0, 2.0), pos(4.0, 2.0), pos(4.0, 3.0)))
         model.replaceRing("north", triangle)
@@ -114,7 +129,24 @@ class MonitoringMapTest {
         assertNotSame(original, points())
         assertEquals(vertices.size, original.size)
         assertSame(zone.ring, oldSnapshot.zones.first().ring)
-        assertNull(map.pick(viewPoint(1.0, 0.5)))
-        assertEquals(zoneId, map.pick(viewPoint(3.8, 2.2)))
+        assertSame(originalRef.resolve(), polygon())
+        assertNull(pickMonitoringOwner(map, viewPoint(1.0, 0.5)))
+        assertEquals(zoneId, pickMonitoringOwner(map, viewPoint(3.8, 2.2)))
+    }
+}
+
+internal fun pickMonitoringOwner(map: MonitoringMap, viewPoint: ViewPoint<Gmc>): SiteId? {
+    val picker = FeaturePicker(map.store)
+    val center = Offset(50f, 50f)
+    return ImageComposeScene(width = 100, height = 100) {
+        val state = MapCanvasState.remember(initialViewPoint = viewPoint)
+        MapView(state, picker, Modifier.fillMaxSize())
+    }.use { scene ->
+        val image = scene.render()
+        try {
+            map.binding.pick(picker, center)?.owner
+        } finally {
+            image.close()
+        }
     }
 }
