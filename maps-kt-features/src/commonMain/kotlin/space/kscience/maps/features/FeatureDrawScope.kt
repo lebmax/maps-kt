@@ -184,7 +184,9 @@ internal fun <T : Any> FeatureDrawScope<T>.drawFeatureFrame(features: Map<String
         if (zoom !in feature.zoomRange) continue
         val base = groupAttributes(id.substringBeforeLast('/', ""))
         if (frame == null) drawFeature(feature, base)
-        else drawFeature(feature, base) { leaf, attributes, text -> frame.record(this, id, feature, leaf, attributes, text) }
+        else drawFeature(feature, base) { leaf, attributes, contains ->
+            frame.record(this, id, feature, leaf, attributes, contains)
+        }
     }
     if (picker != null) picker.frame = frame
 }

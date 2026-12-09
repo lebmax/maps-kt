@@ -1,11 +1,11 @@
 package space.kscience.maps.features
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathHitTester
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
@@ -28,7 +28,7 @@ public fun <T : Any> FeatureDrawScope<T>.drawFeature(
 internal fun <T : Any> FeatureDrawScope<T>.drawFeature(
     feature: Feature<T>,
     baseAttributes: Attributes,
-    painted: ((Feature<T>, Attributes, Rect?) -> Unit)?,
+    painted: ((Feature<T>, Attributes, ((Offset) -> Boolean)?) -> Unit)?,
 ) {
     val attributes = baseAttributes + feature.attributes
     val color = attributes[ColorAttribute] ?: Color.Red
@@ -36,7 +36,7 @@ internal fun <T : Any> FeatureDrawScope<T>.drawFeature(
     //avoid drawing invisible features
     if (attributes[VisibleAttribute] == false) return
 
-    var textBounds: Rect? = null
+    var paintedContains: ((Offset) -> Boolean)? = null
     when (feature) {
         is FeatureSelector -> return drawFeature(feature.selector(state.zoom), attributes, painted)
         is CircleFeature -> drawCircle(
@@ -98,7 +98,7 @@ internal fun <T : Any> FeatureDrawScope<T>.drawFeature(
         is TextFeature -> {
             val position = feature.position.toOffset()
             if (painted != null && this is ComposeFeatureDrawScope<T>) {
-                textBounds = drawMeasuredText(feature.text, position)
+                paintedContains = drawMeasuredText(feature.text, position)?.let { it::contains }
             } else {
                 drawText(feature.text, position, attributes)
             }
@@ -149,18 +149,26 @@ internal fun <T : Any> FeatureDrawScope<T>.drawFeature(
         }
 
         is PolygonFeature -> {
-            val points = feature.points.map { it.toOffset() }
-            val last = points.last()
+            if (feature.points.size < 3) return
+            val vertices = feature.points.iterator()
+            val first = vertices.next().toOffset()
             val polygonPath = Path()
-            polygonPath.moveTo(last.x, last.y)
-            for ((x, y) in points) {
+            polygonPath.moveTo(first.x, first.y)
+            for (point in vertices) {
+                val (x, y) = point.toOffset()
                 polygonPath.lineTo(x, y)
             }
+            // PathHitTester needs the last-to-first segment as an explicit line.
+            polygonPath.lineTo(first.x, first.y)
+            polygonPath.close()
             drawPath(
                 path = polygonPath,
                 color = color,
                 alpha = alpha
             )
+            if (painted != null && alpha > 0f && color.alpha > 0f) {
+                paintedContains = PathHitTester(polygonPath)::contains
+            }
         }
 
         is ScalableImageFeature -> {
@@ -204,5 +212,5 @@ internal fun <T : Any> FeatureDrawScope<T>.drawFeature(
             //do nothing
         }
     }
-    painted?.invoke(feature, attributes, textBounds)
+    painted?.invoke(feature, attributes, paintedContains)
 }

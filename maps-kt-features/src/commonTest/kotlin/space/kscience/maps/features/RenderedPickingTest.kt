@@ -24,6 +24,20 @@ import kotlin.test.assertNull
 
 class RenderedPickingTest {
     @Test
+    fun transparentPolygonDoesNotOccludeTheMarkerBelowIt() {
+        val store = FeatureStore(PixelSpace)
+        val center = Offset(20f, 20f)
+        addCircle(store, "sensor", center, 5.dp, Color.Blue)
+        store.feature("zone", PolygonFeature(PixelSpace,
+            listOf(Offset(10f, 10f), Offset(40f, 10f), Offset(10f, 40f)),
+            Attributes<Feature<Offset>> { ZAttribute(1f); AlphaAttribute(0f) }))
+        val picker = FeaturePicker(store)
+        val image = drawFrame(store, picker, PixelCanvasState())
+        assertEquals(Color.Blue, image.toPixelMap()[20, 20])
+        assertEquals("sensor", picker.pick(center)?.id)
+    }
+
+    @Test
     fun markerPickingUsesCanvasPixelsAndRejectsOutsideCanvas() {
         val state = PixelCanvasState()
         val store = FeatureStore(PixelSpace)

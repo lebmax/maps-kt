@@ -17,7 +17,8 @@ public object FeatureHitBoundsAttribute : Attribute<DpRect>
 /**
  * Opt-in picking for one canvas and its [store], on the UI thread. No pointer listeners are installed.
  * Coordinates are canvas-local pixels. The last completed frame determines visibility, geometry and
- * order. Non-interactive features pass through. Text uses its measured layout box, not glyph
+ * order. Polygons use the filled screen path. Non-interactive features pass through.
+ * Text uses its measured layout box, not glyph
  * alpha; custom drawing requires [FeatureHitBoundsAttribute]. Resolve a hit with
  * [FeatureBinding.ownerOf] or use [FeatureBinding.pick] for a particular layer.
  */
@@ -52,10 +53,17 @@ internal class PickFrame<T : Any>(private val size: Size) {
         return targets.lastOrNull { it.contains(position) }
     }
 
-    fun record(scope: FeatureDrawScope<T>, id: String, root: Feature<T>, leaf: Feature<T>, attrs: Attributes, text: Rect?) {
+    fun record(
+        scope: FeatureDrawScope<T>,
+        id: String,
+        root: Feature<T>,
+        leaf: Feature<T>,
+        attrs: Attributes,
+        paintedContains: ((Offset) -> Boolean)?,
+    ) {
         val contains: (Offset) -> Boolean = with(scope) {
             when (leaf) {
-                is TextFeature -> (text ?: return)::contains
+                is TextFeature, is PolygonFeature -> paintedContains ?: return
                 is DrawFeature -> {
                     val bounds = attrs[FeatureHitBoundsAttribute] ?: return
                     bounds.toRect().translate(leaf.position.toOffset())::contains
