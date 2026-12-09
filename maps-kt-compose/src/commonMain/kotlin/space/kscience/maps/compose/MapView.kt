@@ -21,7 +21,6 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
-import kotlin.uuid.ExperimentalUuidApi
 
 
 private fun IntRange.intersect(other: IntRange) = max(first, other.first)..min(last, other.last)
@@ -38,12 +37,30 @@ private val logger = KotlinLogging.logger("MapView")
 /**
  * A component that renders map and provides basic map manipulation capabilities
  */
-@OptIn(ExperimentalUuidApi::class)
+@OptIn(ExperimentalFeatureBindingApi::class)
 @Composable
 public fun MapView(
     mapState: MapCanvasState,
     featureStore: FeatureStore<Gmc>,
     modifier: Modifier,
+): Unit = MapViewImpl(mapState, featureStore, modifier, null)
+
+/** Use a frame-based picker without changing the map's gesture or feature listeners. */
+@ExperimentalFeatureBindingApi
+@Composable
+public fun MapView(
+    mapState: MapCanvasState,
+    picker: FeaturePicker<Gmc>,
+    modifier: Modifier,
+): Unit = MapViewImpl(mapState, picker.store, modifier, picker)
+
+@OptIn(ExperimentalFeatureBindingApi::class)
+@Composable
+private fun MapViewImpl(
+    mapState: MapCanvasState,
+    featureStore: FeatureStore<Gmc>,
+    modifier: Modifier,
+    picker: FeaturePicker<Gmc>?,
 ): Unit = with(mapState) {
 
 
@@ -98,7 +115,7 @@ public fun MapView(
     }
 
 
-    FeatureCanvas(mapState, featureStore.featureFlow, modifier = modifier.canvasControls(mapState, featureStore)) {
+    val drawTiles: FeatureDrawScope<Gmc>.() -> Unit = {
         // draw custom features
         val tileScale = mapState.tileScale
 
@@ -124,6 +141,9 @@ public fun MapView(
             }
         }
     }
+    val controls = modifier.canvasControls(mapState, featureStore)
+    if (picker == null) FeatureCanvas(mapState, featureStore.featureFlow, controls, draw = drawTiles)
+    else FeatureCanvas(mapState, picker, controls, draw = drawTiles)
 }
 
 @Composable

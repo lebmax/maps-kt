@@ -63,17 +63,29 @@ private class ProjectedZone(val ring: ZoneRing) {
     fun contains(point: Offset): Boolean = hitArea?.contains(point - origin) == true
 }
 
-/** Derived state of one mounted map. The list never sees this store or its geometry. */
-internal class MonitoringMap {
-    val store = FeatureStore<Gmc>(WebMercatorSpace)
+/** One adapter owns one top-level group; the store can outlive the adapter. Single UI writer. */
+internal class MonitoringMap(
+    val store: FeatureStore<Gmc> = FeatureStore(WebMercatorSpace),
+    groupId: String = "monitoring",
+) : AutoCloseable {
+    init {
+        require(groupId.isNotBlank() && '/' !in groupId) { "Expected a top-level group ID: $groupId" }
+        require(store.features.keys.none { it == groupId || it.startsWith("$groupId/") }) {
+            "Feature namespace is already in use: $groupId"
+        }
+    }
+
+    private val group = store.group(groupId) {}.resolve()
     private val zones = mutableMapOf<String, ProjectedZone>()
     private var drawOrder = emptyList<Target>()
+    private var closed = false
 
     private class Target(val id: SiteId, val feature: DomainFeature<Gmc>, val zone: ProjectedZone? = null) {
         val key get() = "${id.kind.name}:${id.id}"
     }
 
     fun apply(snapshot: MonitoringSnapshot, selected: SiteId?) {
+        check(!closed) { "Monitoring map is closed" }
         val next = buildList {
             snapshot.zones.forEachIndexed { index, zone ->
                 val shape = zones[zone.id]?.takeIf { it.ring === zone.ring }
@@ -94,11 +106,12 @@ internal class MonitoringMap {
             }
         }
         zones.keys.retainAll(snapshot.zones.map { it.id }.toSet())
+        val current = group.features
         val changes = mutableMapOf<String, Feature<Gmc>?>()
         val retained = next.mapTo(mutableSetOf()) { it.key }
-        store.features.keys.filterNot { it in retained }.forEach { changes[it] = null }
-        next.forEach { if (store.features[it.key] != it.feature) changes[it.key] = it.feature }
-        if (changes.isNotEmpty()) store.putFeatures(changes)
+        current.keys.filterNot { it in retained }.forEach { changes[it] = null }
+        next.forEach { if (current[it.key] != it.feature) changes[it.key] = it.feature }
+        if (changes.isNotEmpty()) group.putFeatures(changes)
         drawOrder = next
     }
 
@@ -108,6 +121,16 @@ internal class MonitoringMap {
             val zone = target.zone
             if (zone == null) point in target.feature else zone.contains(p)
         }?.id
+    }
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        // Removing a group entry alone does not remove its children.
+        if (drawOrder.isNotEmpty()) group.putFeatures(drawOrder.associate { it.key to null })
+        store.removeFeature(group.groupId)
+        drawOrder = emptyList()
+        zones.clear()
     }
 
     private fun attributes(color: Color, z: Float): Attributes = Attributes.EMPTY.modified<Feature<Gmc>> {

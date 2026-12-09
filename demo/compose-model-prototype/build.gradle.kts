@@ -37,6 +37,10 @@ compose.desktop {
 
 compose.web {}
 
+tasks.named<Test>("jvmTest") {
+    inputs.property("pointerSmokeEnabled", providers.environmentVariable("MAPS_POINTER_TEST").orElse("0"))
+}
+
 tasks.register<JavaExec>("measureModelBridge") {
     group = "verification"
     description = "Measure the prototype adapter, excluding Compose rendering and model updates."

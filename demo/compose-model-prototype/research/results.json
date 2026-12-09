@@ -98,6 +98,32 @@
         "conclusion": "The repeatable boundary is the application snapshot and a stable entity key. Mapping shapes, deciding what a hit means and styling the result stay domain-specific. No shared public API was extracted.",
         "limits": "One model per screen, single writer; simple local rings with no holes or date-line crossing (span up to 0.15 degrees per axis). No touch-device, large-scene or performance evidence."
     },
+    "shared_store_followup": {
+        "date": "2026-12-06",
+        "commands": [
+            ".\\gradlew.bat :demo:compose-model-prototype:jvmTest",
+            ".\\gradlew.bat :demo:compose-model-prototype:wasmJsBrowserTest"
+        ],
+        "ownership": "Two MonitoringMap instances accept independent snapshots and use exclusive top-level FeatureGroups in one FeatureStore. Local feature IDs do not include a source ID; group paths distinguish the two adapters. Closing an adapter removes its children and group entry, not the store or either source.",
+        "checks": "18/18 prototype tests passed on JVM and 18/18 on Wasm in Chrome Headless; none skipped. SharedMonitoringStoreTest covers colliding local IDs, reordering, ring replacement, deletion, collection cancellation, continued updates in the other group, and reconnecting to the latest snapshot. MonitoringMapTest also checks that a stale owner cannot modify the replacement group.",
+        "result": "Updates in east and its removal preserved the existing feature instances in east-2, including its selected marker and polygon geometry. While east was disconnected, east-2 still followed its source. Closing both adapters left the unrelated root feature intact. No library API change was needed.",
+        "limits": "Single writer. This is an adapter and store experiment, not a test of concurrent writers, cross-layer pointer dispatch, or rendering performance."
+    },
+    "two_sources_pointer_followup": {
+        "date": "2026-12-06",
+        "screen": "Two sources",
+        "contract": "Two independent MonitoringModels share a north location, not a sensor object. Each visible source owns a FeatureBinding for its marker and label parts. One FeaturePicker queries the painted frame; only the binding owning that reference resolves the selected row. East paints above West regardless of mount order.",
+        "jvm": "23/23 prototype module tests passed with MAPS_POINTER_TEST=1. SourcesPointerTest sent AWT Robot clicks to a visible ComposePanel; neither handlers nor selection setters were called by the test.",
+        "wasm": "22/22 prototype module tests passed in Chrome Headless. Separately, verify-sources.cjs drove the built Wasm app at 1100x780 and 390x760 CSS pixels. Both viewports passed.",
+        "observations": "StationPickingTest sends pointer events to the same two pixels of SourcesScreen before hiding East, after hiding East, and after restoring East. It checks the rendered marker color, label background and exclusive row selection. Both marker and label select East, then West, then East. Reattaching West last does not change the winner. Both lists remain usable while a layer is hidden; sampling that source changes only its readings.",
+        "commands": [
+            "$env:MAPS_POINTER_TEST = '1'",
+            ".\\gradlew.bat :demo:compose-model-prototype:allTests :demo:compose-model-prototype:wasmJsBrowserDevelopmentExecutableDistribution",
+            "node demo/compose-model-prototype/research/serve.cjs demo/compose-model-prototype/build/dist/wasmJs/developmentExecutable 4180",
+            "node demo/compose-model-prototype/research/verify-sources.cjs http://127.0.0.1:4180 demo/compose-model-prototype/build/research/two-sources"
+        ],
+        "limits": "The JVM pointer test requires an interactive desktop. The browser runner requires Playwright and installed Chrome (or CHROMIUM_CHANNEL=msedge). Tests exercise mouse input, not touch or concurrent writes."
+    },
     "scope_limits": [
         "Two domain-specific adapters (fleet and monitoring), not a universal user-model API",
         "Derived store reconciliation still scans the scene and copies FeatureStore maps",

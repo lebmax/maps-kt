@@ -3,6 +3,7 @@ package space.kscience.maps.demo.composition
 import space.kscience.maps.compose.WebMercatorSpace
 import space.kscience.maps.coordinates.Gmc
 import space.kscience.maps.demo.model.*
+import space.kscience.maps.features.FeatureStore
 import space.kscience.maps.features.PolygonFeature
 import kotlin.math.abs
 import kotlin.test.*
@@ -60,7 +61,7 @@ class MonitoringMapTest {
         model.remove(sensorId)
         map.apply(model.snapshot, null)
         assertEquals(zoneId, map.pick(viewPoint(0.5, 2.0)))
-        assertEquals(setOf("ZONE:north"), map.store.features.keys)
+        assertEquals(setOf("monitoring", "monitoring/ZONE:north"), map.store.features.keys)
     }
 
     @Test
@@ -76,10 +77,30 @@ class MonitoringMapTest {
     }
 
     @Test
+    fun closedAdapterCannotModifyTheNextOwnerOfItsGroup() {
+        val store = FeatureStore<Gmc>(WebMercatorSpace)
+        val snapshot = MonitoringSnapshot(0, listOf(sensor), listOf(zone))
+        val first = MonitoringMap(store, "district")
+        first.apply(snapshot, null)
+        assertFailsWith<IllegalArgumentException> { MonitoringMap(store, "district") }
+        first.close()
+        assertTrue(store.features.isEmpty())
+
+        val replacement = MonitoringMap(store, "district")
+        replacement.apply(snapshot, sensorId)
+        val features = store.features
+        first.close()
+        assertFailsWith<IllegalStateException> { first.apply(snapshot, zoneId) }
+        assertSame(features, store.features)
+        assertNull(first.pick(viewPoint(0.5, 2.0)))
+        assertEquals(sensorId, replacement.pick(viewPoint(0.5, 2.0)))
+    }
+
+    @Test
     fun samplingAndSelectionReuseGeometryWhileRingReplacementInvalidatesPicking() {
         val model = MonitoringModel(MonitoringSnapshot(0, listOf(sensor), listOf(zone)))
         val map = MonitoringMap()
-        fun points() = (map.store.features.getValue("ZONE:north") as PolygonFeature<*>).points
+        fun points() = (map.store.features.getValue("monitoring/ZONE:north") as PolygonFeature<*>).points
         map.apply(model.snapshot, null)
         val original = points()
         val oldSnapshot = model.snapshot

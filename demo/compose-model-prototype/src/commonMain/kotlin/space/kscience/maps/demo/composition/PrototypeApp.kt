@@ -54,8 +54,13 @@ fun PrototypeApp(onDiagnostics: (String) -> Unit = {}) {
             TabRow(tab, backgroundColor = Color.White, contentColor = MaterialTheme.colors.primary) {
                 Tab(tab == 0, { tab = 0 }, text = { Text("Fleet") })
                 Tab(tab == 1, { tab = 1 }, text = { Text("Sensors & zones") })
+                Tab(tab == 2, { tab = 2 }, text = { Text("Two sources") })
             }
-            if (tab == 0) FleetScreen(fleet, onDiagnostics) else MonitoringScreen(monitoring, onDiagnostics)
+            when (tab) {
+                0 -> FleetScreen(fleet, onDiagnostics)
+                1 -> MonitoringScreen(monitoring, onDiagnostics)
+                else -> SourcesScreen(onDiagnostics)
+            }
         }
     }
 }

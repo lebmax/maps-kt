@@ -10,13 +10,7 @@ val kmathVersion: String by rootProject.extra
 kscience {
     jvm()
 //    js()
-    wasmJs{
-        browser {
-            testTask {
-                enabled = false
-            }
-        }
-    }
+    wasmJs { browser() }
 
     useCoroutines()
 
@@ -41,5 +35,9 @@ kscience {
 
     jvmMain{
         api("org.jfree:org.jfree.svg:5.0.6")
+    }
+    jvmTest {
+        implementation(compose.desktop.currentOs)
+        implementation(spclibs.logback.classic)
     }
 }

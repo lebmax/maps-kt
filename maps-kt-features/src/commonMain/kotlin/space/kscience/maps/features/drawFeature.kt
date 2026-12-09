@@ -1,6 +1,7 @@
 package space.kscience.maps.features
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -22,16 +23,22 @@ import space.kscience.kmath.PerformancePitfall
 public fun <T : Any> FeatureDrawScope<T>.drawFeature(
     feature: Feature<T>,
     baseAttributes: Attributes,
-): Unit {
+): Unit = drawFeature(feature, baseAttributes, null)
 
+internal fun <T : Any> FeatureDrawScope<T>.drawFeature(
+    feature: Feature<T>,
+    baseAttributes: Attributes,
+    painted: ((Feature<T>, Attributes, Rect?) -> Unit)?,
+) {
     val attributes = baseAttributes + feature.attributes
     val color = attributes[ColorAttribute] ?: Color.Red
     val alpha = attributes[AlphaAttribute] ?: 1f
     //avoid drawing invisible features
     if (attributes[VisibleAttribute] == false) return
 
+    var textBounds: Rect? = null
     when (feature) {
-        is FeatureSelector -> drawFeature(feature.selector(state.zoom), attributes)
+        is FeatureSelector -> return drawFeature(feature.selector(state.zoom), attributes, painted)
         is CircleFeature -> drawCircle(
             color,
             feature.radius.toPx(),
@@ -88,7 +95,14 @@ public fun <T : Any> FeatureDrawScope<T>.drawFeature(
             }
         }
 
-        is TextFeature -> drawText(feature.text, feature.position.toOffset(), attributes)
+        is TextFeature -> {
+            val position = feature.position.toOffset()
+            if (painted != null && this is ComposeFeatureDrawScope<T>) {
+                textBounds = drawMeasuredText(feature.text, position)
+            } else {
+                drawText(feature.text, position, attributes)
+            }
+        }
 
         is DrawFeature -> {
             val offset = feature.position.toOffset()
@@ -190,5 +204,5 @@ public fun <T : Any> FeatureDrawScope<T>.drawFeature(
             //do nothing
         }
     }
-
+    painted?.invoke(feature, attributes, textBounds)
 }

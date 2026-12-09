@@ -1,12 +1,16 @@
+@file:OptIn(ExperimentalFeatureBindingApi::class)
+
 package space.kscience.maps.features
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -18,6 +22,8 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.toSize
 import io.github.oshai.kotlinlogging.KLogger
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.FlowPreview
@@ -27,6 +33,7 @@ import space.kscience.attributes.Attributes
 import space.kscience.attributes.plus
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.math.ceil
 
 /**
  * An extension of [DrawScope] to include map-specific features
@@ -66,12 +73,21 @@ public class ComposeFeatureDrawScope<T : Any>(
 ) : FeatureDrawScope<T>(state), DrawScope by drawScope {
 
     override fun drawText(text: String, position: Offset, attributes: Attributes) {
-        if (position.x in 0f..size.width && position.y in 0f..size.height) {
-            try {
-                drawText(textMeasurer ?: error("Text measurer not defined"), text, position)
-            } catch (ex: Exception) {
-                logger.error(ex) { "Failed to measure text" }
-            }
+        drawMeasuredText(text, position)
+    }
+
+    internal fun drawMeasuredText(text: String, position: Offset): Rect? {
+        if (position.x !in 0f..size.width || position.y !in 0f..size.height) return null
+        return try {
+            val layout = requireNotNull(textMeasurer).measure(text, constraints = Constraints(
+                maxWidth = ceil(size.width - position.x).toInt(),
+                maxHeight = ceil(size.height - position.y).toInt(),
+            ), layoutDirection = layoutDirection, density = this)
+            drawText(layout, topLeft = position)
+            Rect(position, layout.size.toSize())
+        } catch (ex: Exception) {
+            logger.error(ex) { "Failed to measure text" }
+            null
         }
     }
 
@@ -94,7 +110,6 @@ public fun <T : Any> FeatureSet<T>.pointerCache(): Map<PainterFeature<T>, Painte
  *
  * @param draw additional custom content drawn underneath features
  */
-@OptIn(FlowPreview::class)
 @Composable
 public fun <T : Any> FeatureCanvas(
     state: CanvasState<T>,
@@ -102,7 +117,30 @@ public fun <T : Any> FeatureCanvas(
     modifier: Modifier = Modifier,
     sampleDuration: Duration = 20.milliseconds,
     draw: FeatureDrawScope<T>.() -> Unit = {},
+): Unit = FeatureCanvasImpl(state, featureFlow, modifier, sampleDuration, null, draw)
+
+/** Draw the picker's store and publish hit geometry after each completed feature frame. */
+@ExperimentalFeatureBindingApi
+@Composable
+public fun <T : Any> FeatureCanvas(
+    state: CanvasState<T>,
+    picker: FeaturePicker<T>,
+    modifier: Modifier = Modifier,
+    sampleDuration: Duration = 20.milliseconds,
+    draw: FeatureDrawScope<T>.() -> Unit = {},
+): Unit = FeatureCanvasImpl(state, picker.store.featureFlow, modifier, sampleDuration, picker, draw)
+
+@OptIn(FlowPreview::class)
+@Composable
+private fun <T : Any> FeatureCanvasImpl(
+    state: CanvasState<T>,
+    featureFlow: StateFlow<Map<String, Feature<T>>>,
+    modifier: Modifier,
+    sampleDuration: Duration,
+    picker: FeaturePicker<T>?,
+    draw: FeatureDrawScope<T>.() -> Unit,
 ) {
+    if (picker != null) DisposableEffect(picker) { onDispose { picker.frame = null } }
     val textMeasurer = rememberTextMeasurer(0)
 
     val features: Map<String, Feature<T>> by featureFlow.sample(sampleDuration).collectAsState(featureFlow.value)
@@ -117,27 +155,7 @@ public fun <T : Any> FeatureCanvas(
             state.canvasSize = size.toDpSize()
         }
         clipRect {
-            ComposeFeatureDrawScope(this, state, painterCache, textMeasurer).apply(draw).apply {
-
-                val attributesCache = mutableMapOf<List<String>, Attributes>()
-
-                fun computeGroupAttributes(path: List<String>): Attributes = attributesCache.getOrPut(path) {
-                    if (path.isEmpty()) return Attributes.EMPTY
-                    else if (path.size == 1) {
-                        features[path.first()]?.attributes ?: Attributes.EMPTY
-                    } else {
-                        computeGroupAttributes(path.dropLast(1)) + (features[path.first()]?.attributes
-                            ?: Attributes.EMPTY)
-                    }
-                }
-
-                features.entries.sortedBy { it.value.z }
-                    .filter { state.viewPoint.zoom in it.value.zoomRange }
-                    .forEach { (id, feature) ->
-                        val path = id.split("/")
-                        drawFeature(feature, computeGroupAttributes(path.dropLast(1)))
-                    }
-            }
+            ComposeFeatureDrawScope(this, state, painterCache, textMeasurer).apply(draw).drawFeatureFrame(features, picker)
         }
         state.selectRect?.let { dpRect ->
             val rect = dpRect.toRect()
@@ -153,4 +171,20 @@ public fun <T : Any> FeatureCanvas(
             )
         }
     }
+}
+
+internal fun <T : Any> FeatureDrawScope<T>.drawFeatureFrame(features: Map<String, Feature<T>>, picker: FeaturePicker<T>?) {
+    val frame = picker?.let { PickFrame<T>(size) }
+    val cache = mutableMapOf<String, Attributes>()
+    fun groupAttributes(path: String): Attributes = if (path.isEmpty()) Attributes.EMPTY else cache.getOrPut(path) {
+        groupAttributes(path.substringBeforeLast('/', "")) + (features[path]?.attributes ?: Attributes.EMPTY)
+    }
+    val zoom = state.zoom
+    for ((id, feature) in features.entries.sortedBy { it.value.z }) {
+        if (zoom !in feature.zoomRange) continue
+        val base = groupAttributes(id.substringBeforeLast('/', ""))
+        if (frame == null) drawFeature(feature, base)
+        else drawFeature(feature, base) { leaf, attributes, text -> frame.record(this, id, feature, leaf, attributes, text) }
+    }
+    if (picker != null) picker.frame = frame
 }

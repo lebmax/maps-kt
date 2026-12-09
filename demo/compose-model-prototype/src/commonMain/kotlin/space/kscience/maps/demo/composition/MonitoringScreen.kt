@@ -66,6 +66,7 @@ internal fun MonitoringScreen(model: MonitoringModel, onDiagnostics: (String) ->
 @Composable
 private fun MonitoringMapPane(snapshot: MonitoringSnapshot, selected: SiteId?, onSelect: (SiteId?) -> Unit) {
     val map = remember { MonitoringMap() }
+    DisposableEffect(map) { onDispose { map.close() } }
     val pick by rememberUpdatedState(onSelect)
     LaunchedEffect(map, snapshot, selected) { map.apply(snapshot, selected) }
 
