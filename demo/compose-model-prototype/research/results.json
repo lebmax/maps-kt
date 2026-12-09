@@ -129,8 +129,16 @@
         "regression": "Before the fix, PolygonPickingTest rendered a filled pixel at (96,92) at zoom 14, but FeaturePicker missed it on both JVM and Wasm. The implicit closing edge was the cap of a concave ring.",
         "contract": "FeaturePicker uses the polygon path drawn in the last frame. MonitoringMap binds SiteId(SENSOR, id) to a marker and SiteId(ZONE, id) to a fill. The screen owns selection; hiding the map does not close the model.",
         "verification": "The demo passed 24 tests on JVM and 24 in Chrome Headless on Wasm. PolygonPickingTest checks both windings at zoom 14 and 15.25. MonitoringScreenPickingTest sends pointer events to the marker, the adjacent fill, the notch and the former marker position after removal. The Wasm development distribution builds.",
-        "native_window": "The separate, opt-in SourcesPointerTest for Two sources timed out twice with AWT Robot on this desktop. The final default JVM suite skipped that test; the cause of the native pointer timeout was not established.",
+        "native_window": "The opt-in SourcesPointerTest timed out twice in this run and the default JVM suite skipped it. See sources_robot_followup for the subsequent diagnosis and verification.",
         "limits": "Picking tests use interior and exterior pixels, not antialiased boundary pixels. Existing gesture dispatch and geographic DomainFeature.contains are unchanged."
+    },
+    "sources_robot_followup": {
+        "baseline": "The unmodified 5c6ab09 test timed out selecting the first west:north row on the same desktop. With only the revised JVM test applied, it passed on 5c6ab09 as well.",
+        "delivery": "At 150% display scaling, panel (919,59) mapped to screen (946,129) and Robot reached that point. Swing reported an active frame but no pointer over its panel, and no AWT press or release reached the test window. Keeping the opt-in frame on top restored native delivery at the same coordinates.",
+        "pan": "In a controlled native replay, AWT delivered a primary-button drag from panel (150,500) to (426,295). At zoom 14 the north diagnostic moved from (306.33,279.54) to (582.58,-84.58), reproducing the earlier out-of-view position. The original run did not record who moved the shared pointer.",
+        "fix": "Wait for the painted marker and label states, check that the panel is under the pointer, and send one press/release without holding the button during a delay. Verify both native endpoints and reject drags; never retry clicks at stale map coordinates. Gesture handlers are unchanged.",
+        "verification": "Three consecutive forced SourcesPointerTest runs passed on the updated checkout. The full demo suite then passed on JVM (25/25, MAPS_POINTER_TEST=1) and Wasm browser (24/24), with no skips.",
+        "repeat": "$env:MAPS_POINTER_TEST='1'; .\\gradlew.bat --offline :demo:compose-model-prototype:jvmTest --rerun --tests '*SourcesPointerTest*'"
     },
     "scope_limits": [
         "Two domain-specific adapters (fleet and monitoring), not a universal user-model API",

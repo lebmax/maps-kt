@@ -3,10 +3,18 @@
 package space.kscience.maps.demo.composition
 
 import androidx.compose.ui.awt.ComposePanel
+import androidx.compose.ui.graphics.toArgb
+import java.awt.AWTEvent
 import java.awt.GraphicsEnvironment
 import java.awt.Point
 import java.awt.Robot
+import java.awt.Toolkit
+import java.awt.event.AWTEventListener
 import java.awt.event.InputEvent
+import java.awt.event.MouseEvent
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import javax.swing.JFrame
 import javax.swing.SwingUtilities
@@ -15,7 +23,6 @@ import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -36,17 +43,15 @@ class SourcesPointerTest {
 
         val diagnostics = AtomicReference<String?>()
         val host = createHost(diagnostics)
-        var robot: Robot? = null
         try {
             val pointer = Robot(host.panel.graphicsConfiguration.device)
-            robot = pointer
-            pointer.autoDelay = 40
 
             val initial = awaitDiagnostics(diagnostics, "initial SourcesScreen diagnostics") { state ->
                 state["scenario"]?.jsonPrimitive?.content == "sources" &&
                     state["targets"]?.jsonObject?.keys?.containsAll(initialTargetKeys) == true &&
                     state["rows"]?.jsonObject?.keys?.containsAll(rowIds) == true &&
-                    state["visible"]?.jsonObject?.keys?.containsAll(sourceIds) == true
+                    state["visible"]?.jsonObject?.keys?.containsAll(sourceIds) == true &&
+                    paintedMapMatches(pointer, host.panel, state, state)
             }
             assertEquals(sourceIds.associateWith { true }, booleanObject(initial.getValue("visible").jsonObject))
             assertEquals(rowIds.associateWith { false }, booleanObject(initial.getValue("rows").jsonObject))
@@ -62,7 +67,11 @@ class SourcesPointerTest {
                 awaitSelection(diagnostics, row)
             }
             fun selectAt(point: TargetPoint, expected: String?) {
-                awaitSelectionAfterPointer(pointer, host.panel, diagnostics, point, expected)
+                awaitDiagnostics(diagnostics, "painted source layers before selecting $expected") { state ->
+                    paintedMapMatches(pointer, host.panel, state, initial)
+                }
+                click(pointer, host.panel, point)
+                awaitSelection(diagnostics, expected)
             }
 
             fun toggle(source: String, shown: Boolean): JsonObject {
@@ -146,7 +155,6 @@ class SourcesPointerTest {
                 selectAt(target(before, "label:$hidden:south"), "$hidden:south")
             }
         } finally {
-            runCatching { robot?.mouseRelease(InputEvent.BUTTON1_DOWN_MASK) }
             disposeHost(host)
         }
     }
@@ -194,6 +202,8 @@ private fun createHost(diagnostics: AtomicReference<String?>): TestHost {
             val width = minOf(1360, bounds.width - 40)
             val height = minOf(900, bounds.height - 80)
             frame.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
+            // toFront() alone doesn't guarantee that Robot's native input reaches this window.
+            frame.isAlwaysOnTop = true
             frame.contentPane = composePanel
             frame.setBounds(
                 bounds.x + (bounds.width - width) / 2,
@@ -215,20 +225,49 @@ private fun createHost(diagnostics: AtomicReference<String?>): TestHost {
 }
 
 private fun click(robot: Robot, panel: ComposePanel, target: TargetPoint) {
-    val screenPoint = AtomicReference<Point>()
-    onEdt {
+    val local = Point(target.x.roundToInt(), target.y.roundToInt())
+    val point = onEdt {
         // Convert panel-local dp through Swing so HiDPI scaling is not applied twice.
-        val point = Point(target.x.roundToInt(), target.y.roundToInt())
-        SwingUtilities.convertPointToScreen(point, panel)
-        screenPoint.set(point)
+        check(panel.contains(local)) { "Click outside panel: target=$local size=${panel.size}" }
+        Point(local).also { SwingUtilities.convertPointToScreen(it, panel) }
     }
-    val point = assertNotNull(screenPoint.get())
     robot.mouseMove(point.x, point.y)
-    robot.mousePress(InputEvent.BUTTON1_DOWN_MASK)
+    robot.waitForIdle()
+    onEdt {
+        val over = panel.getMousePosition(true)
+        check(over != null && over.distance(local) <= 1.5) {
+            "Panel is not under the pointer: target=$local screen=$point actual=$over"
+        }
+    }
+
+    val released = CountDownLatch(1)
+    var down: Point? = null
+    var up: Point? = null
+    var dragged = false
+    val observer = AWTEventListener { raw ->
+        if (raw is MouseEvent && SwingUtilities.isDescendingFrom(raw.component, panel)) {
+            when (raw.id) {
+                MouseEvent.MOUSE_PRESSED -> if (raw.button == MouseEvent.BUTTON1) down = raw.locationOnScreen
+                MouseEvent.MOUSE_DRAGGED -> if (down != null) dragged = true
+                MouseEvent.MOUSE_RELEASED -> if (raw.button == MouseEvent.BUTTON1) {
+                    up = raw.locationOnScreen
+                    released.countDown()
+                }
+            }
+        }
+    }
+    val toolkit = Toolkit.getDefaultToolkit()
+    toolkit.addAWTEventListener(observer, AWTEvent.MOUSE_EVENT_MASK or AWTEvent.MOUSE_MOTION_EVENT_MASK)
     try {
-        robot.delay(40)
-    } finally {
+        // A Robot operates the shared OS pointer. Don't sleep with the button held.
+        robot.mousePress(InputEvent.BUTTON1_DOWN_MASK)
         robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK)
+        check(released.await(2, TimeUnit.SECONDS) && down?.distance(point)?.let { it <= 1.5 } == true &&
+            up?.distance(point)?.let { it <= 1.5 } == true && !dragged) {
+            "Expected one stationary click in Sources: target=$point press=$down release=$up drag=$dragged"
+        }
+    } finally {
+        toolkit.removeAWTEventListener(observer)
     }
     robot.waitForIdle()
 }
@@ -269,27 +308,36 @@ private fun booleanObject(value: JsonObject): Map<String, Boolean> =
 private fun awaitSelection(diagnostics: AtomicReference<String?>, expected: String?): JsonObject =
     awaitDiagnostics(diagnostics, "row selection $expected") { selectionMatches(it, expected) }
 
-private fun awaitSelectionAfterPointer(
+// A model/visibility notification can precede the sampled canvas frame. Probe the actual
+// marker and label padding before sending one click, never click again to wait for paint.
+private fun paintedMapMatches(
     robot: Robot,
     panel: ComposePanel,
-    diagnostics: AtomicReference<String?>,
-    point: TargetPoint,
-    expected: String?,
-): JsonObject {
-    val deadline = System.nanoTime() + 15_000_000_000L
-    var last: JsonObject? = null
-    while (System.nanoTime() < deadline) {
-        click(robot, panel, point)
-        val attemptDeadline = minOf(deadline, System.nanoTime() + 350_000_000L)
-        while (System.nanoTime() < attemptDeadline) {
-            diagnostics.get()?.let { raw ->
-                last = Json.parseToJsonElement(raw).jsonObject
-                if (selectionMatches(last!!, expected)) return last!!
-            }
-            Thread.sleep(25)
-        }
+    state: JsonObject,
+    initial: JsonObject,
+): Boolean {
+    val visible = booleanObject(state.getValue("visible").jsonObject)
+    val rows = booleanObject(state.getValue("rows").jsonObject)
+    val origin = onEdt {
+        panel.locationOnScreen.takeIf { SwingUtilities.getWindowAncestor(panel).isActive }
+    } ?: return false
+    fun pixel(p: TargetPoint, dx: Int = 0): Int =
+        robot.getPixelColor(origin.x + p.x.roundToInt() + dx, origin.y + p.y.roundToInt()).rgb
+
+    fun matches(anchor: String, painted: StationSource?, station: String): Boolean {
+        val point = target(initial, anchor)
+        val background = 0xffeaf1f1.toInt()
+        if (painted == null) return pixel(point) == background && pixel(point, 17) == background
+        val row = "${painted.id}:$station"
+        assertPointNear(target(state, "marker:$row"), point, "Viewport moved before clicking $row")
+        val color = painted.color.toArgb()
+        val label = if (rows.getValue(row)) color else java.awt.Color.WHITE.rgb
+        return pixel(point) == color && pixel(point, 17) == label
     }
-    error("Timed out waiting for pointer selection $expected; last diagnostics: $last")
+    val top = if (visible.getValue("east")) StationSource.East else StationSource.West
+    return matches("marker:west:north", top, "north") && StationSource.entries.all { source ->
+        matches("marker:${source.id}:south", source.takeIf { visible.getValue(it.id) }, "south")
+    }
 }
 
 private fun selectionMatches(state: JsonObject, expected: String?): Boolean {
@@ -324,6 +372,9 @@ private fun disposeHost(host: TestHost) {
     }
 }
 
-private fun onEdt(action: () -> Unit) {
-    if (SwingUtilities.isEventDispatchThread()) action() else SwingUtilities.invokeAndWait(action)
+private fun <T> onEdt(action: () -> T): T {
+    if (SwingUtilities.isEventDispatchThread()) return action()
+    val task = FutureTask(action)
+    SwingUtilities.invokeAndWait(task)
+    return task.get()
 }
