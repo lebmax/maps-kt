@@ -21,7 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -42,8 +42,9 @@ import space.kscience.maps.compose.WebMercatorSpace
 import space.kscience.maps.coordinates.Gmc
 import space.kscience.maps.demo.model.FleetModel
 import space.kscience.maps.demo.model.MonitoringModel
+import space.kscience.maps.features.Feature
 import space.kscience.maps.features.FeaturePicker
-import space.kscience.maps.features.pick
+import space.kscience.maps.features.FeatureRef
 import space.kscience.maps.features.ViewConfig
 import space.kscience.maps.features.MouseListener
 
@@ -187,8 +188,30 @@ internal fun TwoPanes(modifier: Modifier, content: @Composable (horizontal: Bool
     }
 }
 
+private class FleetClick(private val view: FleetView) {
+    val picker = FeaturePicker(view.store)
+    private var pressed: FeatureRef<Gmc, Feature<Gmc>>? = null
+
+    fun press(position: Offset) {
+        pressed = picker.pick(position)
+    }
+
+    fun complete(position: Offset, select: (DomainRef?) -> Unit) {
+        val down = pressed
+        pressed = null
+        val up = picker.pick(position)
+        if (down == null) {
+            if (up == null) select(null)
+            return
+        }
+        // A removed part's reference stays invalid even when its domain ID is reused.
+        val part = view.binding.ownerOf(down) ?: return
+        if (up != null && view.binding.ownerOf(up) == part) select(part.owner)
+    }
+}
+
 @Composable
-private fun PaneSlot(
+internal fun PaneSlot(
     id: String,
     open: Boolean,
     view: FleetView,
@@ -212,10 +235,9 @@ private fun PaneSlot(
     val revision by view.revision.collectAsState()
     val selection by view.selection.collectAsState()
     val appearance by view.appearance.collectAsState()
-    val picker = remember(view) { FeaturePicker(view.store) }
+    val click = remember(view) { FleetClick(view) }
     val pickAt by rememberUpdatedState { position: Offset ->
-        val ref = view.binding.pick(picker, position)?.owner
-        if (onPick != null) onPick(ref) else view.select(ref)
+        click.complete(position, onPick ?: view::select)
     }
     val mapState = MapCanvasState.remember(
         config = ViewConfig(
@@ -283,7 +305,16 @@ private fun PaneSlot(
                     y += step
                 }
             }
-            MapView(mapState, picker, Modifier.fillMaxSize())
+            MapView(mapState, click.picker, Modifier.fillMaxSize().pointerInput(click) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Press && event.buttons.isPrimaryPressed &&
+                            event.changes.first().changedToDownIgnoreConsumed()
+                        ) click.press(event.changes.first().position)
+                    }
+                }
+            })
         }
         Text(selection?.let { "${it.sourceId} / ${it.id}" } ?: "-",
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.caption)

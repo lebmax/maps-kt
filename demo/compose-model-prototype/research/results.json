@@ -155,6 +155,13 @@
         "verification": "The demo passed 29 tests on JVM (one additional opt-in Robot test skipped) and 29 on Wasm, including a forced browser rerun. FleetScreenPickingTest sends pointer press/release events to PrototypeApp. Adapter tests cover same-ID vehicle/route parts, marker removal and reinsertion over a route, preserved geometry identity and detachment. The Wasm development distribution builds; features and compose apiCheck passed.",
         "limits": "Browser input was a mouse. This step did not measure latency or allocations, or exercise touch or OS-level input in a native JVM window."
     },
+    "fleet_in_flight_click": {
+        "baseline_commit": "cca0cdf",
+        "regression": "On both JVM and Wasm, three tests failed before the fix: after a repaint, releasing a press on a moved or deleted vehicle selected the exposed route. After removal and reinsertion at the same position, it selected the replacement with the same domain ID. Without a repaint, the picker already rejected the stale feature.",
+        "contract": "Fleet remembers the painted reference on primary press without consuming input. On a completed click, the reference must still belong to the part now hit at the press position. A small move under the pointer is allowed; a different part or a retired reference is not. A fresh click uses the new frame.",
+        "verification": "FleetInFlightClickTest delivers press and release to the Fleet map panes around synchronous adapter updates; repaint cases wait for the corresponding pixels. Six cases passed on JVM and Wasm. Map B retained its independent selection. The full demo passed 35 tests on each platform; the additional opt-in JVM Robot test was skipped.",
+        "limits": "Tests use Compose scene pointer events, not native mouse or touch input. Same-ID replacement is distinguishable only if the binding observes the removal; a source that conflates both revisions needs its own instance identity. No performance measurements."
+    },
     "scope_limits": [
         "Two domain-specific adapters (fleet and monitoring), not a universal user-model API",
         "Derived store reconciliation still scans the scene and copies FeatureStore maps",
