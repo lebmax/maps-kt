@@ -162,6 +162,14 @@
         "verification": "FleetInFlightClickTest delivers press and release to the Fleet map panes around synchronous adapter updates; repaint cases wait for the corresponding pixels. Six cases passed on JVM and Wasm. Map B retained its independent selection. The full demo passed 35 tests on each platform; the additional opt-in JVM Robot test was skipped.",
         "limits": "Tests use Compose scene pointer events, not native mouse or touch input. Same-ID replacement is distinguishable only if the binding observes the removal; a source that conflates both revisions needs its own instance identity. No performance measurements."
     },
+    "feature_pipeline_baseline": {
+        "harness_commit": "e03b2bf",
+        "report": "feature-pipeline/baseline-e03b2bf.json",
+        "repeat_from_root": "python demo/compose-model-prototype/research/feature-pipeline/run.py maps-kt-features/build/new-baseline.json",
+        "design": "Three fresh workers per platform, sequentially; 100, 1000 and 10000 features. Compare replace with unchanged inputs, one marker moved, and all parts moved. Separately prepare the existing scene with and without a picker. The report includes raw single-call and batch durations, warmup counts, allocation counter availability and run-to-run p95 ranges.",
+        "at_10000": "Median worker p95 in milliseconds: replace-all JVM 9.617 / Wasm 18.725; frame without picker 7.385 / 64.710; frame with picker 19.549 / 85.190. An unchanged replace on JVM still allocated about 1.94 MB per call.",
+        "limits": "One Windows host, synthetic visible geometry, no labels, no store subscribers. Kotlin/Wasm development test executable, not an optimized browser distribution. Frame preparation includes a command checksum but not rasterization, GPU submission, pointer queries, or end-to-end UI latency. JVM allocation is total calling-thread allocation, not retention; no equivalent Wasm counter. Do not add phase p95s or infer individual hotspots without profiling."
+    },
     "scope_limits": [
         "Two domain-specific adapters (fleet and monitoring), not a universal user-model API",
         "Derived store reconciliation still scans the scene and copies FeatureStore maps",
