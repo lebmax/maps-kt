@@ -6,6 +6,7 @@ plugins {
 }
 
 val kmathVersion: String by rootProject.extra
+val measureFeatures = providers.environmentVariable("MAPS_FEATURE_BENCHMARK").orNull == "1"
 
 kscience {
     jvm()
@@ -39,5 +40,16 @@ kscience {
     jvmTest {
         implementation(compose.desktop.currentOs)
         implementation(spclibs.logback.classic)
+    }
+}
+
+if (measureFeatures) {
+    kotlin.sourceSets {
+        named("commonTest") {
+            kotlin.srcDir("src/benchmarks/kotlin")
+            dependencies { implementation(projects.mapsKtCompose) }
+        }
+        named("jvmTest") { kotlin.srcDir("src/benchmarks/jvm") }
+        named("wasmJsTest") { kotlin.srcDir("src/benchmarks/wasm") }
     }
 }
