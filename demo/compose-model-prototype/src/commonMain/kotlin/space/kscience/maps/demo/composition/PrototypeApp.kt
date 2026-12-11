@@ -1,6 +1,7 @@
 @file:OptIn(
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
     androidx.compose.foundation.ExperimentalFoundationApi::class,
+    space.kscience.maps.features.ExperimentalFeatureBindingApi::class,
 )
 
 package space.kscience.maps.demo.composition
@@ -41,6 +42,8 @@ import space.kscience.maps.compose.WebMercatorSpace
 import space.kscience.maps.coordinates.Gmc
 import space.kscience.maps.demo.model.FleetModel
 import space.kscience.maps.demo.model.MonitoringModel
+import space.kscience.maps.features.FeaturePicker
+import space.kscience.maps.features.pick
 import space.kscience.maps.features.ViewConfig
 import space.kscience.maps.features.MouseListener
 
@@ -209,15 +212,16 @@ private fun PaneSlot(
     val revision by view.revision.collectAsState()
     val selection by view.selection.collectAsState()
     val appearance by view.appearance.collectAsState()
-    val currentPick by rememberUpdatedState(onPick)
+    val picker = remember(view) { FeaturePicker(view.store) }
+    val pickAt by rememberUpdatedState { position: Offset ->
+        val ref = view.binding.pick(picker, position)?.owner
+        if (onPick != null) onPick(ref) else view.select(ref)
+    }
     val mapState = MapCanvasState.remember(
         config = ViewConfig(
             zoomOnDoubleClick = false,
-            onClick = MouseListener { event, point ->
-                if (event.buttons.isPrimaryPressed) {
-                    val pick = currentPick
-                    if (pick == null) view.selectAt(point) else pick(view.hitTest(point))
-                }
+            onClick = MouseListener { event, _ ->
+                if (event.buttons.isPrimaryPressed) pickAt(event.changes.first().position)
             },
         ),
         initialViewPoint = WebMercatorSpace.ViewPoint(Gmc.ofDegrees(55.80, 37.625), initialZoom),
@@ -253,7 +257,7 @@ private fun PaneSlot(
                 view.setAppearance(appearance.copy(alternate = !appearance.alternate))
             }
             Tool(if (appearance.routesVisible) Icons.Default.Route else Icons.Default.VisibilityOff, "Routes $id", Modifier.record("routes$id")) {
-                if (appearance.routesVisible && selection?.kind == EntityKind.ROUTE) currentPick?.invoke(null)
+                if (appearance.routesVisible && selection?.kind == EntityKind.ROUTE) onPick?.invoke(null)
                 view.setAppearance(appearance.copy(routesVisible = !appearance.routesVisible))
             }
             Tool(Icons.Default.CenterFocusStrong, "Reset view $id", Modifier.record("reset$id")) {
@@ -279,7 +283,7 @@ private fun PaneSlot(
                     y += step
                 }
             }
-            MapView(mapState, view.store, Modifier.fillMaxSize())
+            MapView(mapState, picker, Modifier.fillMaxSize())
         }
         Text(selection?.let { "${it.sourceId} / ${it.id}" } ?: "-",
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.caption)

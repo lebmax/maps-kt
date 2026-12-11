@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalFeatureBindingApi::class)
+
 package space.kscience.maps.demo.composition
 
 import androidx.compose.ui.graphics.Color
@@ -28,18 +30,22 @@ import space.kscience.maps.demo.model.Vehicle
 import space.kscience.maps.demo.model.VehicleStatus
 import space.kscience.maps.features.CircleFeature
 import space.kscience.maps.features.ColorAttribute
+import space.kscience.maps.features.ExperimentalFeatureBindingApi
 import space.kscience.maps.features.Feature
+import space.kscience.maps.features.FeatureBinding
+import space.kscience.maps.features.FeaturePart
 import space.kscience.maps.features.FeatureStore
-import space.kscience.maps.features.DomainFeature
 import space.kscience.maps.features.MultiLineFeature
 import space.kscience.maps.features.StrokeAttribute
 import space.kscience.maps.features.ZAttribute
-import space.kscience.maps.features.ViewPoint
 
 internal enum class EntityKind { VEHICLE, ROUTE }
 
-internal data class DomainRef(val sourceId: String, val kind: EntityKind, val id: String) {
-    val featureId: String get() = "${sourceId.length}:$sourceId:${kind.name}:$id"
+internal data class DomainRef(val sourceId: String, val kind: EntityKind, val id: String)
+
+internal fun DomainRef.mapPart(): FeaturePart<DomainRef> = when (kind) {
+    EntityKind.VEHICLE -> FeaturePart(this, "marker")
+    EntityKind.ROUTE -> FeaturePart(this, "route")
 }
 
 internal class PreparedVehicle(val ref: DomainRef, val position: Gmc, val model: Vehicle)
@@ -110,9 +116,10 @@ private class PreparedList<T>(private val elements: List<T>) : AbstractList<T>()
 
 internal data class ViewAppearance(val alternate: Boolean = false, val routesVisible: Boolean = true)
 
-/** Each view owns its derived store, listeners and selection, but not its source. Single UI writer. */
+/** Each view owns a bound layer and its appearance, but not its source. Single UI writer. */
 internal class FleetView(initialAppearance: ViewAppearance = ViewAppearance()) : AutoCloseable {
     val store = FeatureStore<Gmc>(WebMercatorSpace)
+    val binding = FeatureBinding<Gmc, DomainRef>(store, "fleet")
     private val _selection = MutableStateFlow<DomainRef?>(null)
     val selection: StateFlow<DomainRef?> get() = _selection
     private val _revision = MutableStateFlow(-1L)
@@ -120,15 +127,14 @@ internal class FleetView(initialAppearance: ViewAppearance = ViewAppearance()) :
     private val _appearance = MutableStateFlow(initialAppearance)
     val appearance: StateFlow<ViewAppearance> get() = _appearance
     private var prepared: PreparedFleet? = null
-    private var entries = emptyMap<String, Entry>()
+    private var entries = emptyMap<DomainRef, Entry>()
     private var closed = false
 
     private class Entry(
-        val ref: DomainRef,
         val data: Any,
         val selected: Boolean,
         val appearance: ViewAppearance,
-        val feature: Feature<Gmc>,
+        val boundPart: Pair<FeaturePart<DomainRef>, Feature<Gmc>>,
     )
 
     fun apply(value: PreparedFleet, selected: DomainRef? = _selection.value) {
@@ -139,24 +145,13 @@ internal class FleetView(initialAppearance: ViewAppearance = ViewAppearance()) :
         _revision.value = value.revision
     }
 
-    fun select(ref: DomainRef) {
-        if (closed || !contains(ref)) return
+    fun select(ref: DomainRef?) {
+        if (closed || ref == _selection.value || (ref != null && !contains(ref))) return
         _selection.value = ref
         render()
     }
 
     fun selectedVehicle(): Vehicle? = prepared?.vehicles?.firstOrNull { it.ref == _selection.value }?.model
-
-    fun hitTest(point: ViewPoint<Gmc>): DomainRef? = entries.values.firstOrNull {
-        val feature = it.feature
-        feature is DomainFeature && point in feature
-    }?.ref
-
-    fun selectAt(point: ViewPoint<Gmc>) {
-        if (closed) return
-        _selection.value = hitTest(point)
-        render()
-    }
 
     fun setAppearance(value: ViewAppearance) {
         if (closed || _appearance.value == value) return
@@ -165,7 +160,7 @@ internal class FleetView(initialAppearance: ViewAppearance = ViewAppearance()) :
         render()
     }
 
-    private fun contains(ref: DomainRef?): Boolean = ref != null && prepared?.let { value ->
+    private fun contains(ref: DomainRef): Boolean = prepared?.let { value ->
         value.vehicles.any { it.ref == ref } ||
                 (_appearance.value.routesVisible && value.routes.any { it.ref == ref && it.points.isNotEmpty() })
     } == true
@@ -173,11 +168,11 @@ internal class FleetView(initialAppearance: ViewAppearance = ViewAppearance()) :
     private fun render() {
         val value = prepared ?: return
         val appearance = _appearance.value
-        val next = LinkedHashMap<String, Entry>()
-        val changes = LinkedHashMap<String, Feature<Gmc>?>()
+        val next = LinkedHashMap<DomainRef, Entry>()
+        var changed = false
         fun feature(ref: DomainRef, data: Any, create: (Attributes) -> Feature<Gmc>) {
             val selected = ref == _selection.value
-            val previous = entries[ref.featureId]
+            val previous = entries[ref]
             val entry = if (previous?.data === data && previous.selected == selected && previous.appearance == appearance) {
                 previous
             } else {
@@ -193,12 +188,11 @@ internal class FleetView(initialAppearance: ViewAppearance = ViewAppearance()) :
                     StrokeAttribute(if (selected) 5f else 3f)
                     ZAttribute(if (ref.kind == EntityKind.VEHICLE) 2f else 1f)
                 }
-                Entry(ref, data, selected, appearance, create(attributes))
+                changed = true
+                Entry(data, selected, appearance, ref.mapPart() to create(attributes))
             }
-            next[ref.featureId] = entry
-            if (entry !== previous) changes[ref.featureId] = entry.feature
+            next[ref] = entry
         }
-        // Match visual priority without relying on FeatureStore insertion order after updates.
         value.vehicles.forEach { vehicle ->
             feature(vehicle.ref, vehicle) {
                 CircleFeature(WebMercatorSpace, vehicle.position, if (vehicle.ref == _selection.value) 10.dp else 7.dp, it)
@@ -213,15 +207,16 @@ internal class FleetView(initialAppearance: ViewAppearance = ViewAppearance()) :
                 }
             }
         }
-        entries.keys.filterNot { it in next }.forEach { changes[it] = null }
-        if (changes.isNotEmpty()) store.putFeatures(changes)
+        if (changed || next.size != entries.size) {
+            binding.replace(next.values.asSequence().map { it.boundPart }.asIterable())
+        }
         entries = next
     }
 
     override fun close() {
         if (closed) return
         closed = true
-        store.putFeatures(store.features.keys.associateWith { null })
+        binding.close()
         entries = emptyMap()
         prepared = null
         _selection.value = null

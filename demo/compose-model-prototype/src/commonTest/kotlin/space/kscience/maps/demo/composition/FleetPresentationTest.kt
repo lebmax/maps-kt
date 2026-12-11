@@ -1,19 +1,33 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, ExperimentalFeatureBindingApi::class)
+
 package space.kscience.maps.demo.composition
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.use
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import space.kscience.maps.compose.MapCanvasState
+import space.kscience.maps.compose.MapView
+import space.kscience.maps.compose.WebMercatorSpace
 import space.kscience.maps.demo.model.FleetModel
+import space.kscience.maps.demo.model.FleetSnapshot
 import space.kscience.maps.demo.model.Position
 import space.kscience.maps.demo.model.RouteGeometry
 import space.kscience.maps.demo.model.sampleFleet
-import space.kscience.maps.features.MultiLineFeature
 import space.kscience.maps.features.CircleFeature
-import space.kscience.maps.compose.WebMercatorSpace
+import space.kscience.maps.features.ExperimentalFeatureBindingApi
+import space.kscience.maps.features.FeaturePicker
+import space.kscience.maps.features.MultiLineFeature
+import space.kscience.maps.features.pick
+import space.kscience.maps.features.resolve
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -28,7 +42,7 @@ class FleetPresentationTest {
         assertNull(prepared.vehicles as? MutableList<*>)
         assertNull(prepared.routes as? MutableList<*>)
         val route = prepared.routes.first()
-        val feature = view.store.features.getValue(route.ref.featureId) as MultiLineFeature<*>
+        val feature = view.binding.ref(route.ref.mapPart())?.resolve() as MultiLineFeature<*>
         assertNull(feature.points as? MutableList<*>)
         assertNull(feature.points.subList(0, 2) as? MutableList<*>)
         assertSame(route.points, feature.points)
@@ -43,15 +57,16 @@ class FleetPresentationTest {
         first.apply(prepared)
         second.apply(prepared)
         val route = prepared.routes.first()
-        val firstFeature = first.store.features.getValue(route.ref.featureId) as MultiLineFeature<*>
-        val secondFeature = second.store.features.getValue(route.ref.featureId) as MultiLineFeature<*>
+        val part = route.ref.mapPart()
+        val firstFeature = first.binding.ref(part)?.resolve() as MultiLineFeature<*>
+        val secondFeature = second.binding.ref(part)?.resolve() as MultiLineFeature<*>
         assertSame(route.points, firstFeature.points)
         assertSame(firstFeature.points, secondFeature.points)
         first.select(prepared.vehicles.first().ref)
         first.setAppearance(ViewAppearance(alternate = true, routesVisible = false))
         assertNull(second.selection.value)
-        assertTrue(second.store.features.containsKey(route.ref.featureId))
-        assertFalse(first.store.features.containsKey(route.ref.featureId))
+        assertSame<Any?>(secondFeature, second.binding.ref(part)?.resolve())
+        assertNull(first.binding.ref(part))
         assertEquals(128 * prepared.routes.size, projection.convertedRoutePoints)
     }
 
@@ -75,7 +90,7 @@ class FleetPresentationTest {
         model.removeVehicle(selected.id)
         view.apply(projection.prepare(model.snapshot))
         assertNull(view.selection.value)
-        assertFalse(view.store.features.containsKey(selected.featureId))
+        assertNull(view.binding.ref(selected.mapPart()))
         assertEquals(first.routes.sumOf { it.points.size }, projection.convertedRoutePoints)
     }
 
@@ -88,7 +103,27 @@ class FleetPresentationTest {
         view.apply(a)
         view.select(b.vehicles.first().ref)
         assertNull(view.selection.value)
-        assertFalse(a.vehicles.first().ref.featureId == b.vehicles.first().ref.featureId)
+        assertNull(view.binding.ref(b.vehicles.first().ref.mapPart()))
+        assertNotNull(view.binding.ref(a.vehicles.first().ref.mapPart()))
+    }
+
+    @Test
+    fun hidingRouteWithSameLocalIdKeepsVehicleBoundAndSelected() {
+        val sample = sampleFleet(vehicleCount = 1)
+        val vehicle = sample.vehicles.single()
+        val snapshot = FleetSnapshot(0, listOf(vehicle), listOf(sample.routes.first().copy(id = vehicle.id)))
+        val data = FleetProjection("fleet").prepare(snapshot)
+        val marker = data.vehicles.single().ref.mapPart()
+        val route = data.routes.single().ref.mapPart()
+        val view = FleetView()
+        view.apply(data, marker.owner)
+        val markerRef = assertNotNull(view.binding.ref(marker))
+        val routeRef = assertNotNull(view.binding.ref(route))
+        assertEquals(route, view.binding.ownerOf(routeRef))
+        view.setAppearance(ViewAppearance(routesVisible = false))
+        assertNull(view.binding.ownerOf(routeRef))
+        assertEquals(marker, view.binding.ownerOf(markerRef))
+        assertSame(vehicle, view.selectedVehicle())
     }
 
     @Test
@@ -107,7 +142,7 @@ class FleetPresentationTest {
         val view = FleetView()
         view.apply(after)
         view.setAppearance(ViewAppearance(alternate = true))
-        val displayed = view.store.features.getValue(route.ref.featureId) as MultiLineFeature<*>
+        val displayed = view.binding.ref(route.ref.mapPart())?.resolve() as MultiLineFeature<*>
         assertSame(after.routes.first().points, displayed.points)
     }
 
@@ -118,30 +153,51 @@ class FleetPresentationTest {
         val view = FleetView()
         val empty = projection.prepare(model.snapshot)
         view.apply(empty)
-        assertTrue(empty.routes.none { it.ref.featureId in view.store.features })
+        assertTrue(empty.routes.none { view.binding.ref(it.ref.mapPart()) != null })
         model.replaceRoute(empty.routes.first().ref.id, RouteGeometry(listOf(Position(55.7, 37.6))))
         val next = projection.prepare(model.snapshot)
         view.apply(next)
-        assertTrue(view.store.features[next.routes.first().ref.featureId] is CircleFeature<*>)
+        assertTrue(view.binding.ref(next.routes.first().ref.mapPart())?.resolve() is CircleFeature<*>)
     }
 
     @Test
-    fun pickingFindsMarkerBeforeUnderlyingRouteEvenAfterReinsertion() {
+    fun removingAndReinsertingMarkerChangesTopPartWithoutRevivingItsOldReference() {
         val model = FleetModel()
         val projection = FleetProjection("fleet")
         val prepared = projection.prepare(model.snapshot)
         val view = FleetView()
         view.apply(prepared)
-        val vehicle = prepared.vehicles.first()
-        val point = WebMercatorSpace.ViewPoint(vehicle.position, 10.3f)
-        view.selectAt(point)
-        assertEquals(vehicle.ref, view.selection.value)
-        model.removeVehicle(vehicle.ref.id)
+        val vehicle = prepared.vehicles.first().ref
+        val marker = vehicle.mapPart()
+        val oldMarker = assertNotNull(view.binding.ref(marker))
+        val route = prepared.routes.first().ref.mapPart()
+        val routeRef = assertNotNull(view.binding.ref(route))
+        fun paintedPartAtVehicle() = FeaturePicker(view.store).let { picker ->
+            ImageComposeScene(width = 96, height = 96) {
+                val focus = prepared.vehicles.first().position
+                val state = MapCanvasState.remember(initialViewPoint = WebMercatorSpace.ViewPoint(focus, 14f))
+                MapView(state, picker, Modifier.fillMaxSize())
+            }.use { scene ->
+                scene.render().close()
+                view.binding.pick(picker, Offset(48f, 48f))
+            }
+        }
+        assertEquals(marker, paintedPartAtVehicle())
+        model.removeVehicle(vehicle.id)
         view.apply(projection.prepare(model.snapshot))
+        assertEquals(route, paintedPartAtVehicle())
+        assertNull(view.binding.ownerOf(oldMarker))
         model.reset()
         view.apply(projection.prepare(model.snapshot))
-        view.selectAt(point)
-        assertEquals(vehicle.ref, view.selection.value)
+        assertEquals(marker, paintedPartAtVehicle())
+        assertNull(view.binding.ownerOf(oldMarker))
+        assertEquals(marker, view.binding.ownerOf(assertNotNull(view.binding.ref(marker))))
+        assertEquals(route, view.binding.ownerOf(routeRef))
+
+        val other = view.store.feature("unrelated", routeRef.resolve())
+        view.close()
+        assertNull(view.binding.ownerOf(routeRef))
+        assertSame(other.resolve(), view.store.features.values.single())
     }
 
     @Test

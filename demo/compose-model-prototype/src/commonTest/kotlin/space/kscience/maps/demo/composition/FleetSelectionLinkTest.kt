@@ -1,13 +1,16 @@
+@file:OptIn(ExperimentalFeatureBindingApi::class)
+
 package space.kscience.maps.demo.composition
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import space.kscience.maps.compose.WebMercatorSpace
 import space.kscience.maps.demo.model.FleetModel
+import space.kscience.maps.features.ExperimentalFeatureBindingApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 
@@ -33,7 +36,8 @@ class FleetSelectionLinkTest {
         assertNull(b.selection.value)
 
         val marker = source.prepared.value.vehicles.first()
-        link.pick(a.hitTest(WebMercatorSpace.ViewPoint(marker.position, 10.3f)))
+        val markerRef = assertNotNull(a.binding.ref(marker.ref.mapPart()))
+        link.pick(a.binding.ownerOf(markerRef)?.owner)
         runCurrent()
         assertEquals(marker.ref, link.selection.value)
         assertEquals(marker.ref, a.selection.value)
