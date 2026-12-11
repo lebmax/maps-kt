@@ -1,0 +1,464 @@
+{
+  "checkout": "01b7d156a25b66ad3070e0e35cb4d5b7c1641f00",
+  "interval_us": 1000,
+  "cpu": "Intel(R) Core(TM) Ultra 7 255H",
+  "scope": "No picker, layout or rasterization. Exclusive named stack buckets; sorting includes z reads. Center is a subset of projection, reported against all samples. Percentages are sampled stacks, not independently timed or additive p95 latencies. Control blocks use the same attached debugger with CPU sampling off.",
+  "summary": [
+    {
+      "features": 100,
+      "samples": 1888,
+      "workers": [
+        {
+          "seed": 1,
+          "counts": {
+            "outside": 17,
+            "projection": 452,
+            "gc": 14,
+            "ordering": 67,
+            "other_frame": 33,
+            "attributes": 29
+          },
+          "projection_center_samples": 258,
+          "observed_us_per_sample": 2393.3856209150326,
+          "baseline_mean_ms": 0.306783447265625,
+          "sampled_mean_ms": 0.231463623046875,
+          "baseline_p95_ms": 0.705,
+          "sampled_p95_ms": 0.335,
+          "overhead_pct": -24.55146289347716,
+          "paired_overheads_pct": [
+            -48.46564338298042,
+            -1.9131637399941281,
+            -21.942853595319022,
+            -7.9099791329446
+          ]
+        },
+        {
+          "seed": 2,
+          "counts": {
+            "outside": 15,
+            "projection": 448,
+            "ordering": 67,
+            "other_frame": 68,
+            "attributes": 26,
+            "gc": 13
+          },
+          "projection_center_samples": 254,
+          "observed_us_per_sample": 2317.668759811617,
+          "baseline_mean_ms": 0.31389404296875,
+          "sampled_mean_ms": 0.241337890625,
+          "baseline_p95_ms": 0.695,
+          "sampled_p95_ms": 0.405,
+          "overhead_pct": -23.114854827293875,
+          "paired_overheads_pct": [
+            -19.946870330400134,
+            -4.679802955665025,
+            -24.757111263631515,
+            -36.070689979319425
+          ]
+        },
+        {
+          "seed": 3,
+          "counts": {
+            "outside": 10,
+            "projection": 467,
+            "other_frame": 38,
+            "attributes": 24,
+            "ordering": 87,
+            "gc": 12,
+            "sink": 1
+          },
+          "projection_center_samples": 260,
+          "observed_us_per_sample": 2582.9561815336465,
+          "baseline_mean_ms": 0.367799072265625,
+          "sampled_mean_ms": 0.243525390625,
+          "baseline_p95_ms": 0.715,
+          "sampled_p95_ms": 0.435,
+          "overhead_pct": -33.788470665547074,
+          "paired_overheads_pct": [
+            -51.40650854936569,
+            -6.802998812351547,
+            -38.255836670899676,
+            -23.629980851645847
+          ]
+        }
+      ],
+      "center_subset_pct_of_all": 40.89,
+      "pooled_sample_pct": {
+        "outside": 2.22,
+        "projection": 72.4,
+        "gc": 2.07,
+        "ordering": 11.71,
+        "other_frame": 7.36,
+        "attributes": 4.18,
+        "sink": 0.05
+      },
+      "top_leaf_samples": [
+        [
+          "kotlin.math.fdlibm.__ieee754_pow",
+          325
+        ],
+        [
+          "kotlin.math.fdlibm.doubleSetWord$default",
+          156
+        ],
+        [
+          "kotlin.math.fdlibm.__kernel_tan",
+          156
+        ],
+        [
+          "kotlin.collections.mergeSort",
+          106
+        ],
+        [
+          "space.kscience.maps.features.CanvasState.<get-viewPoint>",
+          77
+        ],
+        [
+          "kotlin.math.fdlibm.__ieee754_log",
+          68
+        ],
+        [
+          "androidx.compose.runtime.internal.SnapshotThreadLocal.get",
+          57
+        ],
+        [
+          "androidx.compose.runtime.snapshots.readable",
+          53
+        ],
+        [
+          "space.kscience.maps.compose.MapCanvasState.<get-centerCoordinates>",
+          52
+        ],
+        [
+          "space.kscience.maps.coordinates.WebMercatorProjection.toMercator",
+          51
+        ],
+        [
+          "space.kscience.maps.coordinates.WebMercatorProjection.scaleFactor",
+          49
+        ],
+        [
+          "space.kscience.maps.features.drawFeatureFrame",
+          49
+        ],
+        [
+          "kotlin.math.fdlibm.tan",
+          48
+        ],
+        [
+          "space.kscience.maps.features.drawFeature",
+          42
+        ],
+        [
+          "kotlin.wasm.internal.nullableEquals",
+          41
+        ]
+      ]
+    },
+    {
+      "features": 1000,
+      "samples": 2156,
+      "workers": [
+        {
+          "seed": 1,
+          "counts": {
+            "outside": 9,
+            "projection": 292,
+            "ordering": 77,
+            "attributes": 10,
+            "other_frame": 22,
+            "gc": 5
+          },
+          "projection_center_samples": 165,
+          "observed_us_per_sample": 2847.3927710843373,
+          "baseline_mean_ms": 3.47755859375,
+          "sampled_mean_ms": 2.4887109375,
+          "baseline_p95_ms": 7.94,
+          "sampled_p95_ms": 3.19,
+          "overhead_pct": -28.43511128833873,
+          "paired_overheads_pct": [
+            -22.30849489238832,
+            -42.39261781830166,
+            -36.37803794289247,
+            1.8024821065073304
+          ]
+        },
+        {
+          "seed": 2,
+          "counts": {
+            "outside": 12,
+            "ordering": 146,
+            "gc": 20,
+            "projection": 598,
+            "attributes": 34,
+            "other_frame": 44,
+            "sink": 4
+          },
+          "projection_center_samples": 353,
+          "observed_us_per_sample": 2172.7634032634032,
+          "baseline_mean_ms": 3.301376953125,
+          "sampled_mean_ms": 2.579111328125,
+          "baseline_p95_ms": 6.99,
+          "sampled_p95_ms": 3.52,
+          "overhead_pct": -21.877708460899072,
+          "paired_overheads_pct": [
+            -16.688240322383685,
+            -22.156147391462966,
+            -10.751055526697828,
+            -34.395104187740245
+          ]
+        },
+        {
+          "seed": 3,
+          "counts": {
+            "outside": 15,
+            "gc": 24,
+            "other_frame": 44,
+            "projection": 635,
+            "ordering": 137,
+            "attributes": 26,
+            "sink": 2
+          },
+          "projection_center_samples": 359,
+          "observed_us_per_sample": 2103.502831257078,
+          "baseline_mean_ms": 3.118818359375,
+          "sampled_mean_ms": 2.685615234375,
+          "baseline_p95_ms": 6.23,
+          "sampled_p95_ms": 3.65,
+          "overhead_pct": -13.889976108990599,
+          "paired_overheads_pct": [
+            -23.30462615423584,
+            -11.983087935318771,
+            -11.93132066851943,
+            -6.898919297474704
+          ]
+        }
+      ],
+      "center_subset_pct_of_all": 40.68,
+      "pooled_sample_pct": {
+        "outside": 1.67,
+        "projection": 70.73,
+        "ordering": 16.7,
+        "attributes": 3.25,
+        "other_frame": 5.1,
+        "gc": 2.27,
+        "sink": 0.28
+      },
+      "top_leaf_samples": [
+        [
+          "kotlin.math.fdlibm.__ieee754_pow",
+          384
+        ],
+        [
+          "kotlin.math.fdlibm.doubleSetWord$default",
+          167
+        ],
+        [
+          "kotlin.collections.mergeSort",
+          147
+        ],
+        [
+          "kotlin.math.fdlibm.__kernel_tan",
+          128
+        ],
+        [
+          "space.kscience.maps.features.CanvasState.<get-viewPoint>",
+          87
+        ],
+        [
+          "kotlin.math.fdlibm.__ieee754_log",
+          84
+        ],
+        [
+          "kotlin.collections.HashMap.findKey",
+          73
+        ],
+        [
+          "space.kscience.maps.coordinates.WebMercatorProjection.toMercator",
+          72
+        ],
+        [
+          "space.kscience.maps.compose.MapCanvasState.<get-centerCoordinates>",
+          72
+        ],
+        [
+          "androidx.compose.runtime.snapshots.readable",
+          65
+        ],
+        [
+          "androidx.compose.runtime.internal.SnapshotThreadLocal.get",
+          61
+        ],
+        [
+          "kotlin.math.fdlibm.tan",
+          60
+        ],
+        [
+          "space.kscience.maps.coordinates.WebMercatorProjection.scaleFactor",
+          51
+        ],
+        [
+          "kotlin.wasm.internal.nullableEquals",
+          51
+        ],
+        [
+          "space.kscience.maps.features.<get-z>",
+          50
+        ]
+      ]
+    },
+    {
+      "features": 10000,
+      "samples": 3678,
+      "workers": [
+        {
+          "seed": 1,
+          "counts": {
+            "outside": 12,
+            "ordering": 288,
+            "projection": 732,
+            "attributes": 53,
+            "other_frame": 66,
+            "gc": 64,
+            "sink": 3
+          },
+          "projection_center_samples": 401,
+          "observed_us_per_sample": 1936.896551724138,
+          "baseline_mean_ms": 49.147421875,
+          "sampled_mean_ms": 29.63390625,
+          "baseline_p95_ms": 71.41,
+          "sampled_p95_ms": 35.46,
+          "overhead_pct": -39.704047293935496,
+          "paired_overheads_pct": [
+            -39.63660355634326,
+            -41.62884721710284,
+            -39.4178471101548,
+            -37.83629116509958
+          ]
+        },
+        {
+          "seed": 2,
+          "counts": {
+            "outside": 13,
+            "ordering": 280,
+            "projection": 727,
+            "other_frame": 53,
+            "attributes": 92,
+            "gc": 56,
+            "sink": 2
+          },
+          "projection_center_samples": 424,
+          "observed_us_per_sample": 2007.4521668029436,
+          "baseline_mean_ms": 38.71390625,
+          "sampled_mean_ms": 29.712734375,
+          "baseline_p95_ms": 57.445,
+          "sampled_p95_ms": 33.725,
+          "overhead_pct": -23.2504873491034,
+          "paired_overheads_pct": [
+            -17.05380566027902,
+            -27.407713705736413,
+            -18.92651458812542,
+            -28.262552364762307
+          ]
+        },
+        {
+          "seed": 3,
+          "counts": {
+            "outside": 9,
+            "ordering": 286,
+            "projection": 718,
+            "other_frame": 86,
+            "attributes": 76,
+            "gc": 59,
+            "sink": 3
+          },
+          "projection_center_samples": 409,
+          "observed_us_per_sample": 1872.918350848828,
+          "baseline_mean_ms": 38.130859375,
+          "sampled_mean_ms": 29.95734375,
+          "baseline_p95_ms": 47.87,
+          "sampled_p95_ms": 32.645,
+          "overhead_pct": -21.435435127797987,
+          "paired_overheads_pct": [
+            -11.400861677180096,
+            -25.659285374433537,
+            -23.618797786237565,
+            -23.754546765587193
+          ]
+        }
+      ],
+      "center_subset_pct_of_all": 33.55,
+      "pooled_sample_pct": {
+        "outside": 0.92,
+        "ordering": 23.22,
+        "projection": 59.19,
+        "attributes": 6.01,
+        "other_frame": 5.57,
+        "gc": 4.87,
+        "sink": 0.22
+      },
+      "top_leaf_samples": [
+        [
+          "kotlin.math.fdlibm.__ieee754_pow",
+          553
+        ],
+        [
+          "kotlin.collections.mergeSort",
+          335
+        ],
+        [
+          "kotlin.math.fdlibm.doubleSetWord$default",
+          249
+        ],
+        [
+          "kotlin.math.fdlibm.__kernel_tan",
+          206
+        ],
+        [
+          "kotlin.collections.HashMap.findKey",
+          199
+        ],
+        [
+          "(garbage collector)",
+          179
+        ],
+        [
+          "space.kscience.maps.features.<get-zoomRange>",
+          139
+        ],
+        [
+          "space.kscience.maps.features.CanvasState.<get-viewPoint>",
+          127
+        ],
+        [
+          "space.kscience.maps.features.<get-z>",
+          123
+        ],
+        [
+          "space.kscience.maps.coordinates.WebMercatorProjection.toMercator",
+          118
+        ],
+        [
+          "kotlin.math.fdlibm.__ieee754_log",
+          113
+        ],
+        [
+          "kotlin.wasm.internal.nullableEquals",
+          101
+        ],
+        [
+          "space.kscience.maps.compose.MapCanvasState.<get-centerCoordinates>",
+          97
+        ],
+        [
+          "androidx.compose.runtime.snapshots.readable",
+          96
+        ],
+        [
+          "space.kscience.attributes.Attributes.get",
+          91
+        ]
+      ]
+    }
+  ]
+}

@@ -170,6 +170,17 @@
         "at_10000": "Median worker p95 in milliseconds: replace-all JVM 9.617 / Wasm 18.725; frame without picker 7.385 / 64.710; frame with picker 19.549 / 85.190. An unchanged replace on JVM still allocated about 1.94 MB per call.",
         "limits": "One Windows host, synthetic visible geometry, no labels, no store subscribers. Kotlin/Wasm development test executable, not an optimized browser distribution. Frame preparation includes a command checksum but not rasterization, GPU submission, pointer queries, or end-to-end UI latency. JVM allocation is total calling-thread allocation, not retention; no equivalent Wasm counter. Do not add phase p95s or infer individual hotspots without profiling."
     },
+    "wasm_frame_cpu_profile": {
+        "harness_commit": "01b7d15",
+        "report": "feature-pipeline/wasm-frame-01b7d15/summary.json",
+        "raw": "feature-pipeline/wasm-frame-01b7d15/raw.zip",
+        "repeat_from_root": "python -B demo/compose-model-prototype/research/feature-pipeline/profile.py collect maps-kt-features/build/new-frame-profile",
+        "design": "Same no-picker frame fixture as the baseline. Three independent Chrome Headless launches, 100/1000/10000 features, four balanced pairs per size per launch. Every block checks the command and route vertex counts. Raw archive includes 36 V8 CPU profiles, control/profiled single-frame durations, host and browser metadata.",
+        "finding": "At 100/1000/10000 features the coordinate transform accounted for 72.4/70.7/59.2% of all stack samples. The centerCoordinates getter alone was on 40.9/40.7/33.6% of all stacks (included in the transform). Sorting including z reads accounted for 11.7/16.7/23.2%. At 10000 features the transform share was 58.0-60.1% across launches.",
+        "observer_effect": "At 10000 features mean times with sampling on were 21.4-39.7% lower than paired controls across launches. Control p95s were 47.870-71.410 ms. The cause of the timing shift is unknown. Use sample shares to prioritize investigations, not to predict normal frame latency or speedups.",
+        "limits": "One Windows host, development Wasm test binary, stable camera and visible synthetic circles/routes; no picker, rasterization, presentation or end-to-end UI latency. Percentages count samples, not elapsed milliseconds. No release-build or JVM profile was collected in this follow-up.",
+        "next_experiment": "A/B test preparing the projected camera center once per frame. Use unprofiled runs to compare latency, verify projected pixel coordinates and picking after pan and fractional zoom, and test a production Wasm build before drawing a user-facing performance conclusion."
+    },
     "scope_limits": [
         "Two domain-specific adapters (fleet and monitoring), not a universal user-model API",
         "Derived store reconciliation still scans the scene and copies FeatureStore maps",
