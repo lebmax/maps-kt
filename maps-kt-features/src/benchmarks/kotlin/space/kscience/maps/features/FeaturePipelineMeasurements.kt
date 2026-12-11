@@ -16,7 +16,7 @@ private const val BATCHES = 32
 private enum class Case { ReplaceUnchanged, ReplaceOneMarker, ReplaceAll, Frame, FrameWithPicker }
 private typealias Parts = List<Pair<FeaturePart<Int>, Feature<Gmc>>>
 
-private fun feature(i: Int, moved: Boolean): Feature<Gmc> {
+internal fun benchmarkFeature(i: Int, moved: Boolean): Feature<Gmc> {
     val shift = if (moved) 0.00005 else 0.0
     val lat = 55.8 + (i / 100 % 100 - 50) * 0.00005 + shift
     val lon = 37.625 + (i % 100 - 50) * 0.0001 + shift
@@ -38,8 +38,8 @@ internal fun measurePipeline(platform: String, runtime: String, seed: Int, alloc
     }
     val random = Random(seed)
     for (count in listOf(100, 1000, 10000).shuffled(random)) {
-        val base: Parts = List(count) { i -> FeaturePart(i, if (i % 10 == 0) "route" else "marker") to feature(i, false) }
-        val all: Parts = base.mapIndexed { i, (part, _) -> part to feature(i, true) }
+        val base: Parts = List(count) { i -> FeaturePart(i, if (i % 10 == 0) "route" else "marker") to benchmarkFeature(i, false) }
+        val all: Parts = base.mapIndexed { i, (part, _) -> part to benchmarkFeature(i, true) }
         val marker = count / 2 + 1
         val one: Parts = base.toMutableList().apply { set(marker, all[marker]) }
         val batchSize = when (count) { 100 -> 32; 1000 -> 4; else -> 1 }
