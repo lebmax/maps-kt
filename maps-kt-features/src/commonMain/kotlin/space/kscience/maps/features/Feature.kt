@@ -149,7 +149,7 @@ public data class LineFeature<T : Any>(
     override fun contains(viewPoint: ViewPoint<T>): Boolean = with(space) {
         val length = a.distanceTo(b, viewPoint.zoom)
         viewPoint.focus.distanceTo(center, viewPoint.zoom) <= length / 2 &&
-                viewPoint.focus.distanceToLine(a, b, viewPoint.zoom).value <= clickRadius
+                viewPoint.focus.distanceToLine(a, b, viewPoint.zoom).value <= attributes.lineClickRadius
     }
 
     override fun withAttributes(modify: (Attributes) -> Attributes): Feature<T> = copy(attributes = modify(attributes))
@@ -176,12 +176,12 @@ public data class MultiLineFeature<T : Any>(
                 b,
                 viewPoint.zoom
             ).value
-        } < clickRadius
+        } < attributes.lineClickRadius
     }
 }
 
 
-private val <T : Any, F : LineSegmentFeature<T>> F.clickRadius get() = attributes[ClickRadius] ?: 10f
+internal val Attributes.lineClickRadius get() = this[ClickRadius] ?: 10f
 
 
 @Stable

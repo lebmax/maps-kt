@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.PathHitTester
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.unit.dp
 import space.kscience.attributes.Attributes
 import space.kscience.attributes.plus
 import space.kscience.kmath.PerformancePitfall
@@ -138,14 +139,20 @@ internal fun <T : Any> FeatureDrawScope<T>.drawFeature(
 
         is MultiLineFeature -> {
             val points = feature.points.map { it.toOffset() }
+            val strokeWidth = attributes[StrokeAttribute] ?: Stroke.HairlineWidth
             drawPoints(
                 points = points,
                 color = color,
-                strokeWidth = attributes[StrokeAttribute] ?: Stroke.HairlineWidth,
+                strokeWidth = strokeWidth,
                 pointMode = PointMode.Polygon,
                 pathEffect = attributes[PathEffectAttribute],
                 alpha = alpha
             )
+            if (painted != null && points.size >= 2 && alpha > 0f && color.alpha > 0f) {
+                val halfStroke = if (strokeWidth == Stroke.HairlineWidth) 0.5f else strokeWidth / 2
+                val radius = attributes.lineClickRadius.dp.toPx().coerceAtLeast(0f)
+                paintedContains = { points.containsRoutePoint(it, halfStroke, radius) }
+            }
         }
 
         is PolygonFeature -> {
@@ -213,4 +220,29 @@ internal fun <T : Any> FeatureDrawScope<T>.drawFeature(
         }
     }
     painted?.invoke(feature, attributes, paintedContains)
+}
+
+private fun List<Offset>.containsRoutePoint(point: Offset, halfStroke: Float, radius: Float): Boolean {
+    val reach = maxOf(halfStroke, radius).toDouble()
+    for (i in 1 until size) {
+        val start = this[i - 1]
+        val end = this[i]
+        val dx = (end.x - start.x).toDouble()
+        val dy = (end.y - start.y).toDouble()
+        val lengthSq = dx * dx + dy * dy
+        if (lengthSq == 0.0) continue
+
+        val x = (point.x - start.x).toDouble()
+        val y = (point.y - start.y).toDouble()
+        val along = x * dx + y * dy
+        // The painted stroke has flat caps. Only the click radius extends past an endpoint.
+        if (along < 0.0 || along > lengthSq) {
+            val endpoint = if (along < 0.0) start else end
+            if ((point - endpoint).getDistanceSquared() <= radius * radius) return true
+        } else {
+            val cross = x * dy - y * dx
+            if (cross * cross <= reach * reach * lengthSq) return true
+        }
+    }
+    return false
 }

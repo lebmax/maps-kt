@@ -104,6 +104,50 @@ class RenderedPickingTest {
     }
 
     @Test
+    fun intersectingRoutesAndCarMarkerFollowRenderedPickingOrder() {
+        val state = PixelCanvasState()
+        val store = FeatureStore(PixelSpace)
+        val intersection = Offset(32f, 32f)
+        val firstRoute = listOf(Offset(12f, 12f), Offset(52f, 52f))
+        val secondRoute = listOf(Offset(12f, 52f), Offset(52f, 12f))
+
+        fun addRoute(id: String, points: List<Offset>, color: Color, z: Float) {
+            store.multiLine(
+                points,
+                Attributes<Feature<Offset>> {
+                    ColorAttribute(color)
+                    StrokeAttribute(8f)
+                    ZAttribute(z)
+                },
+                id,
+            )
+        }
+
+        addRoute("route-first", firstRoute, Color.Red, z = 1f)
+        addRoute("route-last", secondRoute, Color.Blue, z = 1f)
+        val picker = FeaturePicker(store)
+
+        val equalZImage = drawFrame(store, picker, state)
+        assertEquals(Color.Blue, equalZImage.toPixelMap()[32, 32])
+        assertEquals("route-last", picker.pick(intersection)?.id)
+
+        addRoute("route-first", firstRoute, Color.Red, z = 2f)
+        val higherZImage = drawFrame(store, picker, state)
+        assertEquals(Color.Red, higherZImage.toPixelMap()[32, 32])
+        assertEquals("route-first", picker.pick(intersection)?.id)
+
+        addCircle(store, "car", intersection, 5.dp, Color.Yellow, z = 3f)
+        val carImage = drawFrame(store, picker, state)
+        assertEquals(Color.Yellow, carImage.toPixelMap()[32, 32])
+        assertEquals("car", picker.pick(intersection)?.id)
+
+        store.removeFeature("car")
+        val routeImage = drawFrame(store, picker, state)
+        assertEquals(Color.Red, routeImage.toPixelMap()[32, 32])
+        assertEquals("route-first", picker.pick(intersection)?.id)
+    }
+
+    @Test
     fun invisibleAndOutOfZoomFeaturesDoNotBlockPicking() {
         val state = PixelCanvasState()
         val store = FeatureStore(PixelSpace)

@@ -140,6 +140,13 @@
         "verification": "Three consecutive forced SourcesPointerTest runs passed on the updated checkout. The full demo suite then passed on JVM (25/25, MAPS_POINTER_TEST=1) and Wasm browser (24/24), with no skips.",
         "repeat": "$env:MAPS_POINTER_TEST='1'; .\\gradlew.bat --offline :demo:compose-model-prototype:jvmTest --rerun --tests '*SourcesPointerTest*'"
     },
+    "route_picker_followup": {
+        "baseline_commit": "b60d863",
+        "regression": "Before the fix, all three RoutePickingTest cases failed on JVM and Wasm. At zoom 14 and density 1, the horizontal stroke painted pixel (120,125) but the picker returned no route there.",
+        "contract": "MultiLineFeature picking reuses the segments projected for the painted frame. The hit region includes the flat-ended stroke in pixels and a radius in dp around the finite centerline. The default radius is 10 dp; dash gaps remain selectable.",
+        "verification": "Three map tests compare raster pixels with picks at zoom 14 and 15.25, at densities 1 and 2. A fourth test compares picks with paint order at a crossing, including equal z and an overlapping vehicle marker. All four passed on JVM and Wasm. The features apiCheck passed.",
+        "limits": "These are solid-stroke frame tests, not Fleet screen pointer tests. The native Robot smoke was not enabled. In the full Wasm run the unrelated StationPickingTest exceeded its 2 s timeout once; all 27 demo tests passed on a forced browser rerun."
+    },
     "scope_limits": [
         "Two domain-specific adapters (fleet and monitoring), not a universal user-model API",
         "Derived store reconciliation still scans the scene and copies FeatureStore maps",
